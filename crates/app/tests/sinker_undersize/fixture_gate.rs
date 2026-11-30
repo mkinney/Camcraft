@@ -10,7 +10,7 @@
 //! Provenance: our own SYNTHETIC fixtures (`edm/sinker_fixture.rs`); no
 //! vendor material consulted. Lane shape (M4.4): all tests run in seconds.
 
-#[path = "edm/sinker_fixture.rs"]
+#[path = "../edm/sinker_fixture.rs"]
 mod sinker_fixture;
 
 use flecs_ecs::prelude::World;
@@ -29,7 +29,7 @@ use camcraft_app::world::new_world;
 
 use sinker_fixture::{block_with_cavity, burn, quad, GAP};
 
-const DIALECT: &str = include_str!("edm/sinker-iso-dialect.mch");
+const DIALECT: &str = include_str!("../edm/sinker-iso-dialect.mch");
 const WIDE: &str = "E-10x30";
 
 /// A closed box of steel.

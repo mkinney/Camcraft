@@ -11,6 +11,8 @@
 //! (simulate_document over the box atom), app::mcp (add_operation,
 //! edit_operation, generate, undo over the sinker), motion::sinker,
 //! motion::sinker_undersize, sim::verify (the SinkerFinishOrder warning).
+//! `fixture_gate` (#4773): app::posting (fixture_findings), app::fixture_struck,
+//! tools::undercut (fixture_geom, the electrode arm).
 //! Provenance: our own SYNTHETIC fixtures - the sinker template of #530
 //! with invented conditions (no machine's manual) and a hand-built block
 //! with a rectangular cavity. Not exercised on a real EDM control.
@@ -19,6 +21,9 @@ mod common;
 
 #[path = "sinker_undersize/orbit_cases.rs"]
 mod orbit_cases;
+
+#[path = "sinker_undersize/fixture_gate.rs"]
+mod fixture_gate;
 
 use flecs_ecs::prelude::World;
 
