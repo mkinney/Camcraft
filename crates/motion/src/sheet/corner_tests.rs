@@ -347,8 +347,30 @@ fn a_finite_loop_size_that_overflows_the_geometry_is_refused_by_name() {
         }
     }
     // A large size that stays in range is cut, all in finite numbers.
-    let ok = cut(&square(), &jet(loops_of(1.0e6, 60.0, LoopShape::Arc))).unwrap();
+    let ok = cut(&square(), &jet(loops_of(100.0, 60.0, LoopShape::Arc))).unwrap();
     assert!(ok.moves.iter().all(|m| m.to.x.is_finite() && m.to.y.is_finite() && m.arc.as_ref().is_none_or(|a| a.center.x.is_finite() && a.center.y.is_finite())));
+}
+
+#[test]
+fn a_loop_too_long_to_sample_at_the_room_step_is_refused_by_name() {
+    // #5068 review: the room test takes at most 4096 samples for a piece.
+    // Past 1024 mm the samples stand more than 0.25 mm apart, and a small
+    // neighbour part between two of them was cut into with no refusal.
+    let disc = |cx: f64, cy: f64, r: f64| {
+        Loop::new((0..32).map(|k| std::f64::consts::TAU * f64::from(k) / 32.0).map(|t| Point2::new(cx + r * t.cos(), cy + r * t.sin())).collect()).unwrap()
+    };
+    // Probe (a) of the review: a 2 mm disc on the first leg of the loop.
+    let parts = vec![rect(0.0, 0.0, 100.0, 100.0), disc(50112.24, 101.0, 1.0)];
+    for shape in [LoopShape::Triangle, LoopShape::Arc] {
+        for (parts, size) in [(parts.clone(), 1.0e5), (square(), 1.0e5), (square(), 1.0e6), (square(), 3000.0)] {
+            let why = cut(&parts, &jet(loops_of(size, 60.0, shape))).map(|p| p.moves.len()).unwrap_err();
+            assert!(why.contains("the corner loop at X") && why.contains("is too long to test for room"), "{shape:?} {size}: {why}");
+            assert!(why.contains("lower the corner loop size or raise the minimum corner angle"), "{why}");
+        }
+    }
+    // Within the cap the loop is cut: a 500 mm triangle runs 707 mm across.
+    let long = cut(&square(), &jet(loops_of(500.0, 60.0, LoopShape::Triangle))).unwrap();
+    assert_eq!(loop_count(&long, "contour C0"), 4, "{:?}", long.notes);
 }
 
 #[test]

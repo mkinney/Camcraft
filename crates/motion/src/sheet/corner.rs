@@ -29,6 +29,9 @@ pub use super::corner_finish::{ContourFinish, CornerLoops, LoopShape};
 const ON_RING: f64 = 0.02;
 /// How far apart (mm) a loop is sampled for its room test.
 const STEP: f64 = 0.25;
+/// The most samples a loop's straight run or arc takes; a piece that
+/// needs more at `STEP` is too long to test and is refused (#5068).
+const MAX_SAMPLES: f64 = 4096.0;
 /// The sharpest turn (degrees) that takes a loop: past it the two
 /// offset edges meet too far out to trust.
 pub const MAX_TURN: f64 = 170.0;
@@ -120,9 +123,13 @@ fn locate(walk: &[Point2], p: Point2) -> Option<f64> {
     (best.0 <= ON_RING).then_some(best.1)
 }
 
-fn sample_line(a: Point2, b: Point2, out: &mut Vec<Point2>) {
-    let k = (dist(a, b) / STEP).ceil().clamp(1.0, 4096.0) as u32;
+/// Samples `a`..`b` at most `STEP` apart; `false` when the chord needs
+/// more than `MAX_SAMPLES` (its samples are then too sparse to trust).
+fn sample_line(a: Point2, b: Point2, out: &mut Vec<Point2>) -> bool {
+    let need = (dist(a, b) / STEP).ceil();
+    let k = need.clamp(1.0, MAX_SAMPLES) as u32;
     out.extend((0..=k).map(|j| add(a, Point2::new(b.x - a.x, b.y - a.y), f64::from(j) / f64::from(k))));
+    need <= MAX_SAMPLES
 }
 
 /// One corner of the travel: the travel into and out of it, the waste
@@ -136,11 +143,12 @@ struct Corner {
 }
 
 /// The loop of size `l` at a corner whose offset edges meet at `x`: its
-/// pieces from `x` back to `x`, and the points its room is tested by.
-fn shape(k: Corner, x: Point2, l: f64, shape: LoopShape) -> (Vec<Piece>, Vec<Point2>) {
+/// pieces from `x` back to `x`, the points its room is tested by, and
+/// whether those points stand at most `STEP` apart.
+fn shape(k: Corner, x: Point2, l: f64, shape: LoopShape) -> (Vec<Piece>, Vec<Point2>, bool) {
     let (p1, p2) = (add(x, k.e1, l), add(x, k.e2, -l));
     let mut samples = Vec::new();
-    sample_line(x, p1, &mut samples);
+    let mut dense = sample_line(x, p1, &mut samples);
     let mut pieces = vec![Piece::Line(p1)];
     // The circle that touches both offset edges `l` from `x`; a turn
     // too flat for one (never reached past the minimum angle's door)
@@ -153,7 +161,9 @@ fn shape(k: Corner, x: Point2, l: f64, shape: LoopShape) -> (Vec<Piece>, Vec<Poi
         let ccw = cross(k.e1, k.e2) < 0.0;
         let sweep = (std::f64::consts::TAU - k.turn) * if ccw { 1.0 } else { -1.0 };
         let a0 = (p1.y - c.y).atan2(p1.x - c.x);
-        let n = ((rho * sweep.abs()) / STEP).ceil().clamp(8.0, 4096.0) as u32;
+        let need = ((rho * sweep.abs()) / STEP).ceil();
+        dense &= need <= MAX_SAMPLES;
+        let n = need.clamp(8.0, MAX_SAMPLES) as u32;
         samples.extend((0..=n).map(|j| {
             let t = a0 + sweep * f64::from(j) / f64::from(n);
             Point2::new(c.x + rho * t.cos(), c.y + rho * t.sin())
@@ -161,12 +171,12 @@ fn shape(k: Corner, x: Point2, l: f64, shape: LoopShape) -> (Vec<Piece>, Vec<Poi
         pieces.push(Piece::Arc { to: mid, center: c, ccw });
         pieces.push(Piece::Arc { to: p2, center: c, ccw });
     } else {
-        sample_line(p1, p2, &mut samples);
+        dense &= sample_line(p1, p2, &mut samples);
         pieces.push(Piece::Line(p2));
     }
-    sample_line(p2, x, &mut samples);
+    dense &= sample_line(p2, x, &mut samples);
     pieces.push(Piece::Line(x));
-    (pieces, samples)
+    (pieces, samples, dense)
 }
 
 /// One corner loop laid on a ride, by arc length from the start of the
@@ -271,14 +281,21 @@ pub fn ride_looped_spans(
         let mut l = loops.size;
         let mut fit = None;
         for _ in 0..LEAD_TRIES {
-            let (pieces, mut samples) = shape(k, x, l, loops.shape);
-            sample_line(a, x, &mut samples);
-            sample_line(x, b, &mut samples);
+            let (pieces, mut samples, mut dense) = shape(k, x, l, loops.shape);
+            dense &= sample_line(a, x, &mut samples);
+            dense &= sample_line(x, b, &mut samples);
             // A loop with no finite geometry has no room test either:
             // refuse it by name, never cut it or call it clear.
             if !finite_loop(x, &pieces, &samples) {
                 return Err(voice.invalid(format!(
                     "{label}: the corner loop at {at} gives no finite geometry at {l:e} mm - the numbers overflow; lower the corner loop size"
+                )));
+            }
+            // Samples farther apart than `STEP` can step over a small
+            // part: such a loop has no trusted room test (#5068).
+            if !dense {
+                return Err(voice.invalid(format!(
+                    "{label}: the corner loop at {at} is too long to test for room at {l:.3} mm - lower the corner loop size or raise the minimum corner angle"
                 )));
             }
             if clear(forbidden, &samples) {
