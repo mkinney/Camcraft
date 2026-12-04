@@ -170,9 +170,16 @@ fn a_move_that_takes_a_side_of_the_blade_through_a_wall_is_refused_by_name() {
     let why = refusal(&facets, finish(&facets), &exit(pick(-6.0, 9.0)), &law());
     says(&why, &["exit point", "from the last pass", "crosses the part", "blade"]);
     // A narrower blade on the same picks: its sides stay between the walls.
+    // Its own path plunges across the whole groove, so the band stays in
+    // the window that the path cuts (#5310 review: the stock beside it).
     let thin = BladePickLaw { width: 0.4, ..law() };
     let both = PathPicks { start: vec![pick(-4.0, 9.0)], exit: vec![pick(-6.0, 9.0)] };
-    with_blade_picks(finish(&facets), &facets, None, &both, &thin).expect("the 0.4 mm blade holds the same picks");
+    let thin_path = groove_finish(&facets, &GrooveFinishParams { tolerance: 0.05, clearance_z: 34.0, top_z: -3.6, bottom_z: -6.8, feed: 150.0, plunge_feed: 60.0, blade_width: 0.4 }).expect("the thin finish");
+    with_blade_picks(thin_path, &facets, None, &both, &thin).expect("the 0.4 mm blade holds the same picks");
+    // The 2 mm blade's path under the 0.4 mm law cuts z -6.0..-4.4 only:
+    // the side of the thin blade would pass the uncut stock up to z -3.6.
+    let why = refusal(&facets, finish(&facets), &start(pick(-4.0, 9.0)), &thin);
+    says(&why, &["start point", "stock beside the groove"]);
 }
 
 /// The rough's last plunge ends at (z -4.6, r 4.25): the floor (r 4) and
@@ -229,4 +236,77 @@ fn a_feed_runs_along_the_length_of_the_blade() {
     assert!(!along((1.0, 4.05), (0.0, 4.0)), "a drag along the floor");
     assert!(!along((0.0, 3.0), (0.0, 4.0)), "a pick inward of the cut");
     assert!(!along((0.0, 4.0), (0.0, 4.0)), "no move");
+}
+
+/// A bar of radius 8 over the grooved part (z -16..28): the stock beside
+/// the groove stands 2 mm over the part.
+fn bar8() -> Vec<Triangle> {
+    revolve_of(&[(0.0, -16.0), (8.0, -16.0), (8.0, 28.0), (0.0, 28.0)])
+}
+
+fn refusal_on(facets: &[Triangle], stock: &[Triangle], path: Toolpath, p: &PathPicks, law: &BladePickLaw) -> String {
+    match with_blade_picks(path, facets, Some(stock), p, law) {
+        Err(GenError::Invalid(why)) => why,
+        other => panic!("the pick must be refused: {:?}", other.map(|t| t.moves.len())),
+    }
+}
+
+/// Review of #5310: the band test read the part only. On a bar wider than
+/// the part, a pick far to the side of the groove took the side of the
+/// blade through the stock beside the groove window (z -6.8..-3.6).
+#[test]
+fn a_side_pick_on_a_bar_over_the_part_is_refused_by_name() {
+    let (facets, stock) = (grooved(), bar8());
+    let f = Frame::about(&facets).expect("a frame");
+    // The first rung of a rough on that bar: from clear of the bar down to
+    // (z -5.8, r 7), and home. The rung's band (z -6.8..-4.8) is the window.
+    let at = |z: f64, r: f64| f.point(r, f.station_of(z));
+    let base = rough(&facets, 0.0).moves.iter().copied().find(|m| m.kind == MoveKind::Feed).expect("a feed");
+    let (home, over, rung) = (at(34.0, 10.0), at(-5.8, 9.0), at(-5.8, 7.0));
+    let path = Toolpath {
+        moves: vec![
+            Move { kind: MoveKind::Rapid, from: home, to: over, feed: None, ..base },
+            Move { kind: MoveKind::Feed, from: over, to: rung, feed: Some(60.0), ..base },
+            Move { kind: MoveKind::Rapid, from: rung, to: home, feed: None, ..base },
+        ],
+        ..rough(&facets, 0.0)
+    };
+    // 15 mm to the side of the rung, outside the bar's radius: the part
+    // (r 6) is under the r 7 tip, the bar (r 8) is not.
+    let why = refusal_on(&facets, &stock, path.clone(), &start(pick(9.2, 9.0)), &law());
+    says(&why, &["start point", "to the first pass", "stock beside the groove"]);
+    let why = refusal_on(&facets, &stock, path.clone(), &exit(pick(9.2, 9.0)), &law());
+    says(&why, &["exit point", "from the last pass", "stock beside the groove"]);
+    // Without the bar the part is the bar: the same picks hold.
+    let both = PathPicks { start: vec![pick(9.2, 9.0)], exit: vec![pick(9.2, 9.0)] };
+    with_blade_picks(path.clone(), &facets, None, &both, &law()).expect("the part alone is under the tip");
+    // In line with the rung, the bar holds both picks.
+    let both = PathPicks { start: vec![pick(-5.8, 9.0)], exit: vec![pick(-5.8, 9.5)] };
+    with_blade_picks(path, &facets, Some(&stock), &both, &law()).expect("held in line");
+}
+
+/// Review of #5310: a pick exactly on the bar's radius counted as air, so
+/// the rapid ended touching the bar. A pick needs a gap of the tolerance.
+#[test]
+fn a_pick_on_the_bar_radius_is_refused_by_name() {
+    let facets = grooved();
+    for p in [start(pick(-5.8, 6.0)), exit(pick(-4.6, 6.0)), start(pick(-5.8, 6.04))] {
+        let why = refusal(&facets, finish(&facets), &p, &law());
+        says(&why, &["inside the stock"]);
+    }
+    let why = refusal_on(&facets, &bar8(), finish(&facets), &start(pick(-5.8, 8.0)), &law());
+    says(&why, &["start point", "inside the stock"]);
+    // Just past the gap, the pick holds.
+    with_blade_picks(finish(&facets), &facets, None, &start(pick(-5.8, 6.06)), &law()).expect("held");
+}
+
+/// Review of #5310: a pick on the far side of the axis was folded onto the
+/// near side with no word. A pick is never moved: it is refused by name.
+#[test]
+fn a_pick_on_the_far_side_of_the_axis_is_refused_by_name() {
+    let facets = grooved();
+    let why = refusal(&facets, finish(&facets), &start(pick(-5.8, -9.0)), &law());
+    says(&why, &["start point", "far side of the axis"]);
+    let why = refusal(&facets, finish(&facets), &exit(pick(-4.6, -10.0)), &law());
+    says(&why, &["exit point", "far side of the axis"]);
 }

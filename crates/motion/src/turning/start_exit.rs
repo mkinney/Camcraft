@@ -183,6 +183,11 @@ impl Bar {
         Ok(Bar { r: prof.r_max + grow.0, s_top: prof.z_top + grow.1, s_bot, by })
     }
 
+    /// The bar's (radius, free end station), each with its growth.
+    pub(super) fn reach(&self) -> (f64, f64) {
+        (self.r, self.s_top)
+    }
+
     fn holds(&self, p: Sr) -> bool {
         p.1 < self.r - EPS && p.0 < self.s_top - EPS
     }

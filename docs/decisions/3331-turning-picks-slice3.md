@@ -42,3 +42,45 @@ its refusal names the growth.
 
 **Cost to change.** Small. Each arm has one call; the capability is one
 row in `KindInfo::pick`; the law is one file.
+
+## #3331 - slice 3 rework after the safety review of #5310
+
+**Decided.** Three changes to the blade law, each with a pinning test:
+
+- **The stock beside the groove.** The band test now also reads the bar.
+  The groove window is the stretch of stations that the path's own feeds
+  cover with the blade. Where the band of a pick's feed leaves that window
+  below the bar's free end, the bar's radius must stay under the tip. If
+  not, the pick is refused by name ("takes the side of the blade through
+  the stock beside the groove"). Pin:
+  `a_side_pick_on_a_bar_over_the_part_is_refused_by_name`.
+- **A gap at the bar.** The bar is grown by the tolerance in radius and by
+  half the width plus the tolerance past its free end. A pick on the bar's
+  radius is no longer in air. Pin: `a_pick_on_the_bar_radius_is_refused_by_name`.
+- **The far side of the axis.** A pick at X below zero is refused by name.
+  It is not folded onto the near side. Pin:
+  `a_pick_on_the_far_side_of_the_axis_is_refused_by_name`.
+
+Start and exit picks go through the same checks (one `place` closure, one
+band test).
+
+**Why.** Option 1 of the review ("test the stock in the band") was taken
+over option 2 ("hold the band to the window"). Option 2 would refuse a
+slanted feed that leaves the window over a free end or over a bar that is
+already under the tip; option 1 refuses only where stock stands. The bar
+is read at its full radius (the largest radius of the part and the stock):
+this is the stricter reading for a stock that is not a plain cylinder.
+Without a stock the part is the bar, as for the rest of the law. The gap
+is the kind's tolerance, the least gap that the review asked for.
+
+**Dropped.**
+
+- The stock's own silhouette in the band (a closer reading of a stepped
+  stock): it adds a second silhouette that can fail on a stock mesh, and
+  the full radius is safe.
+- Refusal of a pick off the (Z, X) plane (Y not zero): the frame of a
+  turned part need not lie along world X, so only the sign of X is read.
+- The existing test of a 0.4 mm blade law on the 2 mm blade's path now
+  takes the 0.4 mm blade's own path: on the 2 mm path, the thin blade's
+  side would pass uncut stock beside the window, and the law now refuses
+  that (pinned in the same test).

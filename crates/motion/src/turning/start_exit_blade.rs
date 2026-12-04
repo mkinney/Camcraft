@@ -7,8 +7,10 @@
 //! refused by name and never moved.
 //!
 //! The laws, each in the meridian plane:
+//! - the pick stands at X zero or above: a pick on the far side of the
+//!   axis is refused, not folded over;
 //! - the pick stands in air: the tip outside the bar's radius, or the
-//!   blade's side past the bar's free end;
+//!   blade's side past the bar's free end, each by a gap of the tolerance;
 //! - a rapid to or from the pick does not cross that bar;
 //! - the feed between the pick and the cut is read as the band that the
 //!   verdict reads ([`super::revolve`]): the whole stretch of stations that
@@ -16,6 +18,9 @@
 //!   tip radius. The part in that band, and the stock to leave on it, stay
 //!   under the tip. Thus the two side faces of the blade are tested, not
 //!   only its middle;
+//! - where that band leaves the groove window (the stations that the
+//!   path's own feeds cover) below the bar's free end, the bar's radius
+//!   stays under the tip too: the path cuts no stock there;
 //! - that feed runs along the blade's length: the pick stands outward of
 //!   the cut, so the blade is not dragged sideways along a floor.
 //!
@@ -26,7 +31,7 @@
 use crate::cl::{Move, MoveKind, Toolpath};
 use crate::geometry::Triangle;
 use crate::machining2d::GenError;
-use crate::path_picks::{PathPicks, PickRole};
+use crate::path_picks::{PathPick, PathPicks, PickRole};
 
 use super::profile::{self, Frame};
 use super::revolve::{self, Segs};
@@ -55,17 +60,62 @@ struct Sweep<'a> {
     half: f64,
     leave: f64,
     tol: f64,
+    /// The stations that the path's own feeds cover with the blade: the
+    /// groove window. Outside it the path cuts nothing, so the stock stands.
+    win: (f64, f64),
+    /// The bar's radius and free end station, not grown (the part is the
+    /// bar when the setup has no stock).
+    bar: Sr,
+}
+
+/// What the blade on a pick's feed enters.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Hit {
+    /// The part, or its stock to leave.
+    Part,
+    /// The stock beside the groove window.
+    Stock,
 }
 
 impl Sweep<'_> {
-    /// Does the blade on the move `a -> b` enter the part or its stock to
-    /// leave? The band is the stations that the blade covers on the move.
-    fn crossed(&self, a: Sr, b: Sr) -> bool {
+    /// What the blade on the move `a -> b` enters, if anything. The band
+    /// is the stations that the blade covers on the move: the part (and
+    /// its stock to leave) everywhere in it, and the bar wherever the band
+    /// leaves the groove window below the bar's free end.
+    fn hit(&self, a: Sr, b: Sr) -> Option<Hit> {
         let (lo, hi) = (a.0.min(b.0) - self.half, a.0.max(b.0) + self.half);
         let tip = a.1.min(b.1);
-        revolve::span_max(self.sg, lo, hi) + self.leave > tip + self.tol + EPS
+        if revolve::span_max(self.sg, lo, hi) + self.leave > tip + self.tol + EPS {
+            return Some(Hit::Part);
+        }
+        if self.bar.0 <= tip + self.tol + EPS {
+            return None;
+        }
+        // The stretches of the band before and past the window, cut off at
+        // the bar's free end: is one of them longer than nothing?
+        let end = self.bar.1;
+        let before = hi.min(self.win.0).min(end) - lo > EPS;
+        let past = hi.min(end) - lo.max(self.win.1) > EPS;
+        (before || past).then_some(Hit::Stock)
     }
 }
+
+/// The pick's side of the axis, or its refusal. A turning point is given
+/// at X zero or above; the moves carry it by its radius, so a pick at X
+/// below zero would be folded onto the near side, and a pick is never
+/// moved.
+fn on_side(pick: PathPick, what: &str) -> Result<(), String> {
+    if pick.xy.x >= -ON_SIDE {
+        return Ok(());
+    }
+    Err(format!(
+        "the {what} at X {:.3} is on the far side of the axis - a turning point is given at X zero or above, and it is never moved to the near side; move it or clear it",
+        pick.xy.x
+    ))
+}
+
+/// How far below X zero a pick may stand (mm): rounding only.
+const ON_SIDE: f64 = 1e-6;
 
 /// Does the feed from the cut's end `cut` to `pick` (or back) run along the
 /// blade's length? The pick stands outward of the cut by [`RISE`].
@@ -102,21 +152,49 @@ pub fn with_blade_picks(
     let sg = revolve::segs(&pts);
     let half = law.width * 0.5;
     // The tip clear of the bar's radius clears the blade (#130); its side
-    // is past the free end when the middle is half a width past it.
-    let bar = Bar::grown(facets, stock, &f, (0.0, half), "half the blade width")?;
-    let sweep = Sweep { sg: &sg, half, leave: law.leave.max(0.0), tol: law.tolerance };
+    // is past the free end when the middle is half a width past it. Each
+    // keeps a gap of the tolerance: a pick on the bar is not in air.
+    let gap = law.tolerance;
+    let bar = Bar::grown(facets, stock, &f, (gap, half + gap), "half the blade width, with a gap of the tolerance")?;
+    let (bar_r, bar_top) = bar.reach();
+    // The groove window: the stations that the path's own feeds cover.
+    let win = path
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Feed)
+        .flat_map(|m| [f.sr(m.from).0, f.sr(m.to).0])
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), s| (lo.min(s), hi.max(s)));
+    let sweep = Sweep {
+        sg: &sg,
+        half,
+        leave: law.leave.max(0.0),
+        tol: law.tolerance,
+        win: (win.0 - half, win.1 + half),
+        bar: (bar_r - gap, bar_top - half - gap),
+    };
     let leave_word = if law.leave > 0.0 { " or its stock to leave" } else { "" };
-    let crosses = |from: &str, to: &str, p: Sr| {
-        format!(
+    let crosses = |from: &str, to: &str, p: Sr, hit: Hit| match hit {
+        Hit::Part => format!(
             "the move from the {from} to the {to} crosses the part{leave_word} with the blade - the blade is {:.3} mm wide and the pick is {}; move the point in line with the cut or clear it",
             law.width,
             said(&f, p)
-        )
+        ),
+        Hit::Stock => format!(
+            "the move from the {from} to the {to} takes the side of the blade through the stock beside the groove - the blade is {:.3} mm wide, the pick is {} and the stock stands to radius {:.3}; move the point in line with the cut or clear it",
+            law.width,
+            said(&f, p),
+            bar_r - gap
+        ),
+    };
+    let place = |pick: PathPick, what: &str| -> Result<Sr, String> {
+        let p = bar.in_air(&f, pick, what)?;
+        on_side(pick, what)?;
+        Ok(p)
     };
 
     if let Some(pick) = picks.first(PickRole::Start) {
         let what = "start point";
-        let p = bar.in_air(&f, pick, what).map_err(refuse)?;
+        let p = place(pick, what).map_err(refuse)?;
         let (Some(first), Some(open)) = (path.moves.iter().position(|m| m.kind == MoveKind::Feed), path.moves.first().copied()) else {
             return Err(refuse(format!("the path has no pass to start at the {what} - clear it")));
         };
@@ -125,8 +203,8 @@ pub fn with_blade_picks(
         if bar.crossed(a, p) {
             return Err(refuse(format!("the rapid to the {what} {} crosses the stock - move the point or clear it", said(&f, p))));
         }
-        if sweep.crossed(p, t) {
-            return Err(refuse(crosses(what, "first pass", p)));
+        if let Some(hit) = sweep.hit(p, t) {
+            return Err(refuse(crosses(what, "first pass", p, hit)));
         }
         if !along(p, t) {
             return Err(refuse(format!(
@@ -141,14 +219,14 @@ pub fn with_blade_picks(
 
     if let Some(pick) = picks.first(PickRole::Exit) {
         let what = "exit point";
-        let p = bar.in_air(&f, pick, what).map_err(refuse)?;
+        let p = place(pick, what).map_err(refuse)?;
         let (Some(last), Some(home)) = (path.moves.iter().rposition(|m| m.kind == MoveKind::Feed), path.moves.last().copied()) else {
             return Err(refuse(format!("the path has no pass to leave at the {what} - clear it")));
         };
         let cut = path.moves[last];
         let (e, h) = (f.sr(cut.to), f.sr(home.to));
-        if sweep.crossed(e, p) {
-            return Err(refuse(crosses("last pass", what, p)));
+        if let Some(hit) = sweep.hit(e, p) {
+            return Err(refuse(crosses("last pass", what, p, hit)));
         }
         if !along(p, e) {
             return Err(refuse(format!(
