@@ -20,6 +20,7 @@ mod avoid_contour;
 mod avoid_engrave;
 mod avoid_pocket;
 mod optimal_load;
+mod pocket_region_entry;
 mod radial_step;
 mod shape_masks;
 mod slot_round_ends;

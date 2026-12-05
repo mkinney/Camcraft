@@ -14,6 +14,7 @@ mod posed_rapids;
 mod radial_rapids;
 mod ramp_rest;
 mod real_tip;
+mod region_level_rapid;
 mod sideways_rapids;
 mod straight_move_reach;
 mod tilt_tolerance;
