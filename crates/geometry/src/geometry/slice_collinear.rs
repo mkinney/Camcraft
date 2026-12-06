@@ -94,7 +94,7 @@ fn off_chord(p: Point2, a: Point2, b: Point2) -> bool {
         0.0
     };
     let dist = (p.x - (a.x + s * dx)).hypot(p.y - (a.y + s * dy));
-    !(dist <= COLLINEAR_TOL)
+    dist.is_nan() || dist > COLLINEAR_TOL
 }
 
 #[cfg(test)]
