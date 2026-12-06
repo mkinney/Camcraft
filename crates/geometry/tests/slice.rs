@@ -83,9 +83,9 @@ fn cylinder_slice_is_the_inscribed_polygon() {
     assert_eq!(r.loops().len(), 1);
     let exact = 0.5 * 10.0f64.powi(2) * 32.0 * (2.0 * std::f64::consts::PI / 32.0).sin();
     assert!(close(r.area(), exact), "{} vs {exact}", r.area());
-    // Wall triangulation diagonals cross the plane too, so each polygon
-    // edge carries a collinear midpoint vertex alongside its corners:
-    // radii run from r*cos(pi/32) (edge midpoints) to r (corners).
+    // Wall triangulation diagonals cross the plane too, but their
+    // collinear crossings are stripped (#5356): only the 32 corners stay.
+    assert_eq!(r.loops()[0].points().len(), 32);
     for p in r.loops()[0].points() {
         let rad = (p.x * p.x + p.y * p.y).sqrt();
         assert!((9.951..=10.001).contains(&rad), "vertex {p:?} radius {rad}");
@@ -220,6 +220,109 @@ fn sub_micrometre_corner_scatter_still_welds_into_a_closed_slice() {
     assert!(close(r.area(), 100.0), "area {}", r.area());
     let sil = slice::project(&f, 8).expect("and projects");
     assert!(close(sil.area(), 100.0), "area {}", sil.area());
+}
+
+/// The walls of a faceted cylinder standing at the fig8 waist's place: 48
+/// planar quads, each split by one diagonal. `seed` 0 is the plain mesh;
+/// any other seed is the same solid as a second platform's tessellator
+/// would hand it over - each vertex moved by up to 2 ULP, each quad's
+/// diagonal picked the other way on a coin flip. Built with + - * / only
+/// (a rational circle parametrization, no libm), so every host computes
+/// bit-identical input.
+fn waist_walls(seed: u64) -> (Vec<Triangle>, Vec<(f64, f64)>) {
+    const HALF: usize = 24;
+    let (cx, cy, r) = (-43.5, 100.3, 13.37);
+    let mut ring: Vec<(f64, f64)> = Vec::new();
+    for side in [1.0, -1.0] {
+        for j in 0..HALF {
+            let t = -1.0 + 2.0 * j as f64 / HALF as f64;
+            let d = 1.0 + t * t;
+            ring.push((cx + side * r * (1.0 - t * t) / d, cy + side * 2.0 * r * t / d));
+        }
+    }
+    let mut state = seed.wrapping_mul(0x9E3779B97F4A7C15) ^ 0xD1B54A32D192ED03;
+    let mut next = move || {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (state >> 33) as i64
+    };
+    let mut nudge = |v: f64| {
+        if seed == 0 {
+            return v;
+        }
+        f64::from_bits((v.to_bits() as i64 + (next() % 5 - 2)) as u64)
+    };
+    let n = ring.len();
+    let bottom: Vec<Point3> = ring.iter().map(|&(x, y)| Point3::new(nudge(x), nudge(y), -4.0)).collect();
+    let top: Vec<Point3> = ring.iter().map(|&(x, y)| Point3::new(nudge(x), nudge(y), nudge(6.0))).collect();
+    let mut flip = move || seed != 0 && next() % 2 == 0;
+    let mut f = Vec::new();
+    for i in 0..n {
+        let (a, b, c, d) = (bottom[i], bottom[(i + 1) % n], top[(i + 1) % n], top[i]);
+        if flip() {
+            f.push(Triangle::new(a, b, d));
+            f.push(Triangle::new(b, c, d));
+        } else {
+            f.push(Triangle::new(a, b, c));
+            f.push(Triangle::new(a, c, d));
+        }
+    }
+    (f, ring)
+}
+
+/// Every vertex of a region on the 1 nm lattice, sorted: the loop set
+/// without its start vertex or loop order.
+fn lattice(r: &camcraft_geometry::geo2d::Region) -> Vec<(i64, i64)> {
+    let mut v: Vec<(i64, i64)> = r
+        .loops()
+        .iter()
+        .flat_map(|l| l.points().iter())
+        .map(|p| ((p.x * 1e6).round() as i64, (p.y * 1e6).round() as i64))
+        .collect();
+    v.sort_unstable();
+    v
+}
+
+/// #5356: the slice of a faceted wall must not depend on input noise far
+/// below the 1 nm lattice - the last bits of a vertex, or which diagonal
+/// splits a planar quad. Those are what differ between the x86_64 and the
+/// arm64 tessellation of `fig8.step`'s waist cylinder, and each used to
+/// leave a different near-collinear vertex on every wall chord (the
+/// diagonal's crossing, snapped up to 0.7 nm off the chord), which the
+/// later unions and offsets then cut at platform-dependent points. The
+/// region must hold the wall-edge crossings and nothing else, and be the
+/// same vertex set for every such mesh of the one solid.
+#[test]
+fn waist_slice_ignores_sub_lattice_mesh_noise() {
+    let (plain, ring) = waist_walls(0);
+    let z = 1.7;
+    let base = slice::slice(&plain, z).expect("the plain mesh slices");
+    assert_eq!(base.loops().len(), 1);
+    let expect: Vec<(i64, i64)> = {
+        let mut v: Vec<(i64, i64)> =
+            ring.iter().map(|&(x, y)| ((x * 1e6).round() as i64, (y * 1e6).round() as i64)).collect();
+        v.sort_unstable();
+        v
+    };
+    assert_eq!(
+        lattice(&base),
+        expect,
+        "the slice is the 48 wall-edge crossings: no diagonal crossing survives"
+    );
+    for seed in 1..=16u64 {
+        let (noisy, _) = waist_walls(seed);
+        assert_ne!(noisy, plain, "seed {seed} must change the mesh");
+        let got = slice::slice(&noisy, z).expect("the noisy mesh slices");
+        assert_eq!(lattice(&got), expect, "seed {seed}: sub-lattice noise moved the region");
+        // The consumer's view: united with a neighbour, as the boundary
+        // context unites sections, the two meshes still give one region.
+        let block = slice::slice(&prism(&[(-50.0, 95.0), (-40.0, 95.0), (-40.0, 105.0), (-50.0, 105.0)], -4.0, 6.0), z)
+            .expect("block");
+        assert_eq!(
+            lattice(&got.union(&block).expect("union")),
+            lattice(&base.union(&block).expect("union")),
+            "seed {seed}: the union with a neighbour differs"
+        );
+    }
 }
 
 /// The weld tolerance stays a micrometre-scale law: a real 0.1 mm gap in

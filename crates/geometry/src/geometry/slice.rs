@@ -21,8 +21,8 @@
 //!
 //! Prime Directive: a mesh whose slice leaves chord ends dangling is open -
 //! reported, never half-used. Tangential slices (grazing an edge or vertex)
-//! error cleanly too; `project` nudges once before propagating.
-
+//! error cleanly too; `project` nudges once before propagating. Collinear
+//! chord ends are stripped from each cycle (`slice_collinear`, #5356).
 
 use thiserror::Error;
 
@@ -228,7 +228,7 @@ fn slice_with(facets: &[Triangle], z: f64, tolerant: bool) -> Result<Region, Sli
         if head != tail {
             return Err(SliceError::Invalid("cycle walk did not close".into()));
         }
-        loops.push(Loop::new(chain)?);
+        loops.push(Loop::new(super::slice_collinear::strip(chain))?);
     }
 
     // 4. Normalize: self-touching section outlines decompose into lobes,
