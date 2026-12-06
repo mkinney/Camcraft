@@ -500,19 +500,25 @@ impl MoveDto {
     /// lattice values (clipper's grid, user-typed feeds); the snap
     /// only ever moves anything computed - a lead tangent point - and
     /// does so by at most half a micron.
+    ///
+    /// The snap is [`Move::on_lattice`], the same one the document's
+    /// cache applies when a path is stored (`schema::Toolpath::new`,
+    /// #5790): a cached move is already its own snap, so the file
+    /// holds the numbers the session posted.
     fn from_move(m: &Move) -> Self {
-        let lat = |p: Point3| [lattice(p.x), lattice(p.y), lattice(p.z)];
+        let m = m.on_lattice();
+        let arr = |p: Point3| [p.x, p.y, p.z];
         MoveDto {
             kind: match m.kind {
                 MoveKind::Rapid => MoveKindDto::Rapid,
                 MoveKind::Feed => MoveKindDto::Feed,
                 MoveKind::Plunge => MoveKindDto::Plunge,
             },
-            from: lat(m.from),
-            to: lat(m.to),
-            feed: m.feed.map(lattice),
+            from: arr(m.from),
+            to: arr(m.to),
+            feed: m.feed,
             arc: m.arc.map(|a| ArcDto {
-                center: [lattice(a.center.x), lattice(a.center.y)],
+                center: [a.center.x, a.center.y],
                 ccw: a.ccw,
                 plane: ArcPlaneDto::from_plane(a.plane),
             }),
@@ -520,10 +526,8 @@ impl MoveDto {
             // snap (zeros and ones are lattice fixed points), so a
             // stated-up path saves and reloads into the prismatic
             // code paths the sim and dump branch on.
-            axis: m
-                .axis
-                .map(|a| [lattice(a[0]), lattice(a[1]), lattice(a[2])]),
-            rotary: m.rotary.map(lattice),
+            axis: m.axis,
+            rotary: m.rotary,
         }
     }
 

@@ -737,6 +737,13 @@ pub struct ModelGroupDef {
 /// [`Toolpath::new`], the only way to build one (the field is private),
 /// so the program-ahead digest reads it per frame without a clone
 /// (#109 review B1). The cache is written whole, never edited in place.
+///
+/// The stored moves stand on the 1 um lattice (#5790): `new` snaps each
+/// one with [`crate::cl::Move::on_lattice`], the snap the project file
+/// writes. The post, the simulation and the checks read this cache, so
+/// a session and the file it saves give the same program. A value just
+/// under a half-micron tie no longer posts one way before a save and
+/// the other way after an open.
 #[derive(Component, Debug, Clone, PartialEq)]
 pub struct Toolpath {
     pub path: ClPath,
@@ -746,7 +753,10 @@ pub struct Toolpath {
 
 impl Toolpath {
     #[must_use]
-    pub fn new(path: ClPath, warnings: Vec<Warning>) -> Self {
+    pub fn new(mut path: ClPath, warnings: Vec<Warning>) -> Self {
+        for m in &mut path.moves {
+            *m = m.on_lattice();
+        }
         let sig = crate::path_sig::of(&path.moves);
         Self { path, warnings, sig }
     }

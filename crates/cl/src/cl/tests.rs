@@ -328,3 +328,49 @@ fn a0_b180_frame_keeps_plane_x_on_machine_x() {
         );
     }
 }
+
+/// A full move a hair under lattice values on every stored number.
+fn off_lattice_move() -> Move {
+    let mut m = Move::new(
+        MoveKind::Feed,
+        p(1.0 - 4e-8, 2.0 + 3e-8, 23.1295 - 4e-8),
+        p(-5.0005 + 4e-8, 0.3 - 1e-8, 23.1295 - 4e-8),
+        Some(800.0 - 2e-8),
+    )
+    .attach_axis(Some([0.6 + 1e-8, 0.0, 0.8 - 1e-8]));
+    m.arc = Some(ArcMove { center: pt(7.5 - 3e-8, -2.25 + 3e-8), ccw: true, plane: ArcPlane::Xy });
+    m.rotary = Some(1080.0 + 4e-8);
+    m
+}
+
+#[test]
+fn on_lattice_snaps_every_number_of_a_move_across_a_half_micron_tie() {
+    // #5790: 23.1295 - 4e-8 rounds to 23.129 at 0.001, its lattice
+    // value 23.1295 rounds to 23.130. One snap for save and session.
+    let raw = off_lattice_move();
+    let milli = |v: f64| (v * 1000.0).round() as i64;
+    assert_eq!(milli(raw.to.z), 23129, "the raw value is under the tie");
+    let m = raw.on_lattice();
+    assert_eq!(milli(m.to.z), 23130, "the lattice value is on the tie");
+    assert_eq!((m.from, m.to), (p(1.0, 2.0, 23.1295), p(-5.0005, 0.3, 23.1295)));
+    assert_eq!(m.feed, Some(800.0));
+    assert_eq!(m.arc, Some(ArcMove { center: pt(7.5, -2.25), ccw: true, plane: ArcPlane::Xy }));
+    assert_eq!(m.axis, Some([0.6, 0.0, 0.8]));
+    assert_eq!(m.rotary, Some(1080.0));
+    assert_eq!(m.kind, MoveKind::Feed);
+}
+
+#[test]
+fn on_lattice_is_idempotent_and_passes_non_finite_numbers_through() {
+    let once = off_lattice_move().on_lattice();
+    assert_eq!(once.on_lattice(), once, "a snapped move is its own snap");
+    let plain = Move::new(MoveKind::Rapid, p(0.0, 0.0, 5.0), p(1.0, 0.0, 5.0), None);
+    assert_eq!(plain.on_lattice(), plain, "no arc, axis, feed or C appears");
+
+    let mut bad = Move::new(MoveKind::Feed, p(f64::NAN, 1.0, 2.0), p(f64::INFINITY, 0.0, 0.0), Some(f64::NAN));
+    bad.rotary = Some(f64::NEG_INFINITY);
+    let got = bad.on_lattice();
+    assert!(got.from.x.is_nan() && got.to.x == f64::INFINITY);
+    assert!(got.feed.is_some_and(f64::is_nan) && got.rotary == Some(f64::NEG_INFINITY));
+    assert!(!got.is_finite(), "the refusal stays the caller's");
+}

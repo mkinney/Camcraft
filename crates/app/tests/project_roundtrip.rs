@@ -22,6 +22,9 @@ mod gen_failure;
 // #4719: the 2D Pocket vertical retract feed and its conditional version step.
 #[path = "project_roundtrip/pocket_retract_feed.rs"]
 mod pocket_retract_feed;
+// #5790: a session and its saved file post the same program at a rounding tie.
+#[path = "project_roundtrip/post_lattice_tie.rs"]
+mod post_lattice_tie;
 
 use std::path::PathBuf;
 

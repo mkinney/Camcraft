@@ -44,8 +44,10 @@ pub enum MoveKind {
 /// circle's center is an ill-conditioned float, and the shortest
 /// decimal of an off-lattice float need not parse back to the exact
 /// bits it was written from - an arc cache could not then round-trip
-/// byte-identically. Endpoints stay exact, so chaining and the sagitta
-/// law are measured against the plan, never against the snap.
+/// byte-identically. A generator's endpoints stay exact, so chaining
+/// and the sagitta law are measured against the plan, never against
+/// the snap; the document's cache snaps them later, whole
+/// ([`Move::on_lattice`]).
 ///
 /// `plane` (M11.2 A) names the plane the circle lies in; `center` is
 /// then that plane's word-order pair and `ccw` is G3 by the RS-274
@@ -152,6 +154,29 @@ impl Move {
                 self.axis = None;
             }
         }
+        self
+    }
+
+    /// This move with every stored number on the lattice ([`lattice`]):
+    /// both endpoints, the feed, the arc center, the axis components
+    /// and the C angle. The ONE statement of what the project file
+    /// writes for a move (#5790): the save's DTO and the document's
+    /// toolpath cache both go through here, so the program a session
+    /// posts and the program the saved file posts read the same
+    /// numbers. Idempotent - a lattice value is its own snap - and a
+    /// non-finite number passes through as `lattice` leaves it.
+    #[must_use]
+    pub fn on_lattice(mut self) -> Self {
+        let snap = |p: Point3| Point3::new(lattice(p.x), lattice(p.y), lattice(p.z));
+        self.from = snap(self.from);
+        self.to = snap(self.to);
+        self.feed = self.feed.map(lattice);
+        self.arc = self.arc.map(|a| ArcMove {
+            center: Point2::new(lattice(a.center.x), lattice(a.center.y)),
+            ..a
+        });
+        self.axis = self.axis.map(|a| a.map(lattice));
+        self.rotary = self.rotary.map(lattice);
         self
     }
 
