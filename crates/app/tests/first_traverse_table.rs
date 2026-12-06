@@ -423,3 +423,32 @@ fn a_tilted_far_clamp_moved_after_generation_rechecks_without_regeneration() {
     let after = posting::post_setup_unwritten(&world).expect("lowered tilted clamp posts again").program;
     assert_eq!(after, bare);
 }
+
+/// #5769: a stale cached `FirstTraverseUnderTable` verdict is cleared when
+/// live evaluation completes cleanly with no table violation.
+#[test]
+fn stale_under_table_verdict_is_replaced_when_live_evaluation_clears_it() {
+    let origin_z = 240.0 + ORIGIN_Z;
+    let (world, status, warns, _) = generate_on_at(Rig::Head, 520.0, 120.0, 240.0, origin_z + 140.0);
+    assert_eq!(status, OpStatus::Ok);
+    assert!(warns.iter().any(|w| matches!(w, Warning::FirstTraverseUnderTable { .. })), "{warns:?}");
+
+    let op_entity = model::find_by_name(&world, "Face1").expect("op");
+    let mut op = model::operation_of(&world, &op_entity).expect("operation");
+    let cached = model::toolpath_of(&world, &op_entity).expect("cached path");
+    if let OpParams::Face { clearance_z, .. } = &mut op.params {
+        *clearance_z = Height::fixed(origin_z + 125.0);
+    }
+
+    let effective = camcraft_app::operation::first_traverse_effective_warnings(
+        &world,
+        "Face1",
+        &op,
+        &cached.path,
+        &cached.warnings,
+    );
+    assert!(
+        !effective.iter().any(|w| matches!(w, Warning::FirstTraverseUnderTable { .. })),
+        "stale FirstTraverseUnderTable should be dropped once live evaluation clears it: {effective:?}"
+    );
+}
