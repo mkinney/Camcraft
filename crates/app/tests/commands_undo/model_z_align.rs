@@ -180,6 +180,7 @@ fn contour() -> OpParams {
         chain_overrides: Vec::new(),
         finish: None,
         finish_feed: None,
+        open_direction: Default::default(),
         picks: PathPicks { start: Vec::new(), exit: Vec::new() },
     }
 }

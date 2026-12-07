@@ -49,6 +49,7 @@ fn contour_op(equal: bool) -> OpParams {
         chain_overrides: Vec::new(),
         finish: None,
         finish_feed: None,
+        open_direction: Default::default(),
         links: Links { approach: Approach { equal_steps: equal, ..Approach::DEFAULT }, ..Links::PLANAR }, picks: Default::default(),
     }
 }

@@ -292,6 +292,7 @@ fn render_all_guide_images() {
             chain_overrides: Vec::new(),
             finish: None,
             finish_feed: None,
+            open_direction: Default::default(),
             picks: Default::default(),
         };
         edit_and_generate(&mut h, "2D Contour1", contour_with_lead(Lead::Arc { radius: 6.0 }));

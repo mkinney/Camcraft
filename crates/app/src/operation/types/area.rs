@@ -94,6 +94,26 @@ impl ChainSide {
     }
 }
 
+/// Travel direction law for unset (centerline) open DXF sketch chains in `2D Contour` (#5606).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum OpenDirection {
+    /// Legacy default: canonical chain order flipped by `climb` and per-chain `reverse`.
+    #[default]
+    Climb,
+    /// Opt-in: each unset open sketch chain cuts in its drawn direction, flipped by per-chain `reverse`.
+    Drawn,
+}
+
+impl OpenDirection {
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Climb => "climb",
+            Self::Drawn => "drawn",
+        }
+    }
+}
+
 /// A boundary the user draws instead of the selection's own: an open
 /// chain (closed off by the stock outline) or a closed ring.
 #[derive(Clone, Debug, PartialEq)]

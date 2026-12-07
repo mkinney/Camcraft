@@ -3,17 +3,20 @@
 //! the listed word of a default that the file skips, #5642.
 
 use crate::machining2d::RestSource;
-use crate::operation::{ChainSide, OpParams};
+use crate::operation::{ChainSide, OpParams, OpenDirection};
 use crate::project;
 use serde_json::{Map, Value, json};
 
 pub(super) fn restore_override_defaults(next: &OpParams, back: &mut Map<String, Value>) {
     // Typed rows keep explicit clearing patches known without hiding unknown keys.
-    if let OpParams::Contour { chain_overrides, .. } = next {
+    if let OpParams::Contour { chain_overrides, open_direction, .. } = next {
         back.insert("chain_overrides".into(), json!(chain_overrides.iter().map(|row| json!({
             "entity": row.entity, "chain": row.chain.to_string(),
             "side": row.side.map(ChainSide::word), "reverse": row.reverse,
         })).collect::<Vec<_>>()));
+        if *open_direction == OpenDirection::Climb && !back.contains_key("open_direction") {
+            back.insert("open_direction".into(), json!("climb"));
+        }
     }
     // #5169: an empty `tabs.suppress` / `tabs.overrides` is skipped on save,
     // so a patch that clears the list with `[]` stays a known field.

@@ -123,6 +123,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             links,
             tilt,
             chain_overrides,
+            open_direction,
             picks,
             finish, finish_feed,
         } => {
@@ -143,7 +144,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 }
                 // #5502: Climb milling is a Geometry choice on the Contour.
                 super::layout::solidcraft_check_row(ui, "Climb milling", climb);
-                sketch_chain_overrides_ui(ui, world, cx.op_src, chain_overrides);
+                sketch_chain_overrides_ui(ui, world, cx.op_src, open_direction, chain_overrides);
             }
             if tab == SEC_HEIGHTS {
                 // #5502: one compact row per height, its result under it.

@@ -706,6 +706,7 @@ mod path_tests {
                     chain_overrides: Vec::new(),
                     finish: None,
                     finish_feed: None,
+                    open_direction: Default::default(),
                     picks: Default::default(),
                 },
             )
@@ -1437,6 +1438,7 @@ mod height_plane_tests {
             chain_overrides: Vec::new(),
             finish: None,
             finish_feed: None,
+            open_direction: Default::default(),
             picks: Default::default(),
         }
     }
@@ -1783,6 +1785,7 @@ mod height_plane_tests {
             chain_overrides: Vec::new(),
             finish: None,
             finish_feed: None,
+            open_direction: Default::default(),
             picks: Default::default(),
         };
         let mut state = state_with("C1", params);
@@ -1838,6 +1841,7 @@ mod height_plane_tests {
             chain_overrides: Vec::new(),
             finish: None,
             finish_feed: None,
+            open_direction: Default::default(),
             picks: Default::default(),
         };
         let state = state_with("C1", params);

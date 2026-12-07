@@ -230,6 +230,7 @@ fn missing_pieces_refuse_by_name() {
         chain_overrides: Vec::new(),
         finish: None,
         finish_feed: None,
+        open_direction: Default::default(),
         picks: Default::default(),
     };
     let cmd = CreateOperation::new(&world, "Contour1", "EM-0600-4FL", SrcRef::Entity("part".into()), params);

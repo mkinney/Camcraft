@@ -352,6 +352,27 @@ const _: () = assert!(
     "v94 (#1449) reads as the v88 shape: map the pre-drilled only step again when PROJECT_VERSION moves"
 );
 
+/// v95 (#5606), conditional: a 2D Contour sets `open_direction: "drawn"` so
+/// unset (centerline) open DXF sketch chains cut in their drawn direction.
+/// An older reader accepts v88 to v91, v93 and v94, and ignores the unknown
+/// key: it would cut reversed open lines in canonical climb order and plunge
+/// over metal. Files without `"drawn"` keep the version they had. A v95 file
+/// has the current PROJECT_VERSION shape plus the key, and may also hold the
+/// v89..v91, v93 and v94 records (`apply.rs`).
+pub const OPEN_DIRECTION_PROJECT_VERSION: u32 = 95;
+const _: () = assert!(
+    OPEN_DIRECTION_PROJECT_VERSION > PREDRILLED_ONLY_PROJECT_VERSION
+        && OPEN_DIRECTION_PROJECT_VERSION > RETRACT_FEED_PROJECT_VERSION
+        && OPEN_DIRECTION_PROJECT_VERSION > MODEL_GROUP_PROJECT_VERSION
+        && OPEN_DIRECTION_PROJECT_VERSION > CONTOUR_FINISH_PROJECT_VERSION
+        && OPEN_DIRECTION_PROJECT_VERSION > TRUNNION_MOUNT_PROJECT_VERSION,
+    "the open-direction step of #5606 must stand above every other conditional step"
+);
+const _: () = assert!(
+    PROJECT_VERSION == 88,
+    "v95 (#5606) reads as the v88 shape: map the open-direction step again when PROJECT_VERSION moves"
+);
+
 /// v79 (#3368), a conditional step of the release it shipped in: only
 /// a file that held a flat or ball taper tip said 79, and an older
 /// reader had to refuse such a file rather than read the tip as sharp
@@ -374,7 +395,8 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let finish = if CONTOUR_FINISH_PROJECT_VERSION > trunnion { CONTOUR_FINISH_PROJECT_VERSION } else { trunnion };
     let group = if MODEL_GROUP_PROJECT_VERSION > finish { MODEL_GROUP_PROJECT_VERSION } else { finish };
     let retract = if RETRACT_FEED_PROJECT_VERSION > group { RETRACT_FEED_PROJECT_VERSION } else { group };
-    if PREDRILLED_ONLY_PROJECT_VERSION > retract { PREDRILLED_ONLY_PROJECT_VERSION } else { retract }
+    let predrilled = if PREDRILLED_ONLY_PROJECT_VERSION > retract { PREDRILLED_ONLY_PROJECT_VERSION } else { retract };
+    if OPEN_DIRECTION_PROJECT_VERSION > predrilled { OPEN_DIRECTION_PROJECT_VERSION } else { predrilled }
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,

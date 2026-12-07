@@ -67,6 +67,7 @@ fn contour_params_of(comp: Compensation, entry: camcraft_app::machining3d::Entry
         chain_overrides: Vec::new(),
         finish: None,
         finish_feed: None,
+        open_direction: Default::default(),
         picks: Default::default(),
     }
 }

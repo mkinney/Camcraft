@@ -77,6 +77,7 @@ fn two_pockets() -> (World, History) {
         chain_overrides: Vec::new(),
         finish: None,
         finish_feed: None,
+        open_direction: Default::default(),
         picks: Default::default(),
     };
     let op = CreateOperation::new(&world, "Contour1", "EM-0400-2FL", SrcRef::Entity("part".into()), params);

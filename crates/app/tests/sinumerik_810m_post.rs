@@ -80,6 +80,7 @@ fn build_air_cut_world(spindle_rpm: f64) -> World {
         chain_overrides: Vec::new(),
         finish: None,
         finish_feed: None,
+        open_direction: Default::default(),
         picks: Default::default(),
     };
     h.execute(&world, CreateOperation::new(&world, "Perimeter Skim", "6MM EM", SrcRef::Stock, contour).expect("contour"));

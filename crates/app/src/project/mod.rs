@@ -113,6 +113,8 @@ mod params;
 pub use params::*;
 mod pass_start_dto;
 pub use pass_start_dto::PassStartDto;
+mod open_direction_dto;
+pub use open_direction_dto::OpenDirectionDto;
 mod path_picks_dto;
 pub use path_picks_dto::{migrate_legacy_patch, PathPickDto, PathPicksDto};
 mod entity;

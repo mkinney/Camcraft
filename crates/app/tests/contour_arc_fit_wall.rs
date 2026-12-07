@@ -55,6 +55,7 @@ fn skin(climb: bool) -> camcraft_app::schema::Toolpath {
         chain_overrides: Vec::new(),
         finish: None,
         finish_feed: None,
+        open_direction: Default::default(),
         picks: Default::default(),
     };
     let op = CreateOperation::new(&world, "Skin1", "EM-0400-2FL", SrcRef::Stock, params);

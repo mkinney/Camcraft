@@ -98,7 +98,7 @@ impl OpParams {
                 blend_turns, blend_radius,
                 links: _,
                 tilt,
-                chain_overrides, finish, finish_feed, picks: _
+                chain_overrides, finish, finish_feed, open_direction, picks: _
             } => {
                 w(h, *stock_to_leave);
                 wh(h, *clearance_z);
@@ -176,6 +176,9 @@ impl OpParams {
                     }
                 }
                 write_contour_finish(h, finish.as_ref(), *finish_feed);
+                if *open_direction == OpenDirection::Drawn {
+                    h.write(b"contour-open-direction-drawn");
+                }
                 // The level links ride the shared tail below (M11.2).
             }
             OpParams::Pocket {

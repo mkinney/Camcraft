@@ -73,6 +73,73 @@ fn open_chain_side_choices_apply_undo_and_generate() {
     );
 }
 
+#[test]
+fn open_chain_direction_combo_applies_summarizes_generates_and_undoes() {
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(2400.0, 1200.0))
+        .build_ui_state(frame, sketch_shell());
+    harness.run_steps(2);
+    harness.get_by_label("open (1)").click();
+    harness.run_steps(3);
+
+    let combo = harness
+        .query_all_by(|node| {
+            node.role() == egui::accesskit::Role::ComboBox
+                && node.value().as_deref() == Some("Climb")
+        })
+        .next()
+        .expect("open DXF sketch contour must offer Open chain direction combo");
+    combo.click();
+    harness.run_steps(2);
+    harness.get_by_label("Drawn").click();
+    harness.run_steps(2);
+
+    let target = harness.state().state.op_ui.name.clone();
+    let edited = harness.state().state.op_ui.params.clone();
+    let json = camcraft_app::project::params_to_json(&edited);
+    assert_eq!(json["contour"]["open_direction"], "drawn");
+    let geo_sum = crate::egui_app::op_page::group_summary(
+        &harness.state().state,
+        crate::egui_app::op_tabs::SEC_GEO,
+    );
+    assert!(geo_sum.contains("Open: Drawn"), "folded Geometry summary must show Open: Drawn: {geo_sum}");
+
+    let state = &mut harness.state_mut().state;
+    state.pending.push_back(CommandKind::EditOperationParams {
+        name: target.clone(),
+        params: edited,
+    });
+    state.pending.push_back(CommandKind::GenerateOperation(target.clone()));
+    state.drain_actions();
+    let entity = model::find_by_name(&state.world, &target).expect("operation");
+    assert_eq!(
+        camcraft_app::operation::status_of(&state.world, &entity),
+        camcraft_app::operation::OpStatus::Ok
+    );
+    let cache = model::toolpath_of(&state.world, &entity).expect("toolpath");
+    assert!(
+        cache.path.notes.iter().any(|n| n.contains("follow their drawn direction")),
+        "drawn mode summary note missing: {:?}",
+        cache.path.notes
+    );
+    assert!(
+        cache.path.notes.iter().any(|n| n.contains("open centerline travels in drawn direction")),
+        "per-chain drawn direction note missing: {:?}",
+        cache.path.notes
+    );
+
+    state.pending.push_back(CommandKind::Undo);
+    state.pending.push_back(CommandKind::Undo);
+    state.drain_actions();
+    state.sync_ops_ui();
+    let restored = model::operation_of(&state.world, &entity).expect("operation").params;
+    let restored_json = camcraft_app::project::params_to_json(&restored);
+    assert!(
+        restored_json["contour"].get("open_direction").is_none(),
+        "undo restores default Climb (omitted from wire): {restored_json}"
+    );
+}
+
 
 #[test]
 fn open_chain_side_preview_reuses_the_frame_memo_and_tracks_tool_and_side() {

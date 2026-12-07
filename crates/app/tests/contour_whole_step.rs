@@ -150,6 +150,7 @@ fn contour_params(top_z: Height, stepdown: f64, tab_width: f64, tab_height: f64)
         chain_overrides: Vec::new(),
         finish: None,
         finish_feed: None,
+        open_direction: Default::default(),
         picks: Default::default(),
     }
 }

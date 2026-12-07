@@ -801,6 +801,7 @@ fn seed_contour(c: &Carried) -> OpParams {
         chain_overrides: Vec::new(),
         finish: None,
         finish_feed: None,
+        open_direction: super::OpenDirection::Climb,
         picks: crate::path_picks::PathPicks::default(),
     }
 }

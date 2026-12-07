@@ -54,6 +54,7 @@ fn contour_op(pick: Option<Point2>) -> OpParams {
         chain_overrides: Vec::new(),
         finish: None,
         finish_feed: None,
+        open_direction: Default::default(),
         picks: PathPicks { start: pick.map(PathPick::xy).into_iter().collect(), exit: Vec::new() },
     }
 }

@@ -289,12 +289,14 @@ pub(super) fn collect_chains(
                 }
             }
         }
+        let world_ends = (pts[0], pts[pts.len() - 1]);
         out.push(ResolvedSketchChain {
             chain_id,
             entity: entity_name.to_owned(),
             label,
             closed,
             pts,
+            world_ends,
             sample_error,
             parent,
             eff_side,
@@ -316,8 +318,8 @@ pub(super) fn collect_chains(
     Ok(out)
 }
 
-/// Only sided contours depend on authored direction and on each source drawing's exact
-/// geometry; legacy canonical stamps stay exact.
+/// Sided contours and `OpenDirection::Drawn` contours depend on authored
+/// direction; legacy canonical `Climb` centerline stamps stay exact.
 pub(super) fn stamp_authored_direction(
     world: &World,
     src: &SrcRef,
@@ -325,37 +327,53 @@ pub(super) fn stamp_authored_direction(
     hash: &mut std::hash::DefaultHasher,
 ) {
     use std::hash::Hasher;
-    let super::OpParams::Contour { chain_overrides, .. } = params else { return };
-    if !chain_overrides.iter().any(|row| matches!(row.side, Some(ChainSide::Left | ChainSide::Right))) {
+    let super::OpParams::Contour { chain_overrides, open_direction, .. } = params else { return };
+    let has_sided = chain_overrides.iter().any(|row| matches!(row.side, Some(ChainSide::Left | ChainSide::Right)));
+    let drawn_open = *open_direction == super::OpenDirection::Drawn;
+    if !has_sided && !drawn_open {
         return;
     }
-    // Scope the corrected side/room laws to operations using the new values,
-    // including invalid loaded rows whose old cache took an ordinary solid path.
-    hash.write(b"open-chain-side-room-4717-v1");
-    // Chain IDs round to 1e-6 mm, but a smaller redraw of any wall or path can
-    // change a room verdict. Unset and closed neighbors count, so stamp each
-    // source drawing as a whole, once.
-    let drawings: std::collections::BTreeSet<_> =
-        crate::sketch_model::source_profiles(world, src).into_iter().collect();
-    for name in &drawings {
-        if let Some((_, sketch)) = crate::sketch::find(world, name) {
-            hash.write(b"open-chain-drawing-4717");
-            hash.write_usize(name.len());
-            hash.write(name.as_bytes());
-            hash.write_u64(sketch.data.primitive_signature());
+    if has_sided {
+        // Scope the corrected side/room laws to operations using the new values,
+        // including invalid loaded rows whose old cache took an ordinary solid path.
+        hash.write(b"open-chain-side-room-4717-v1");
+        // Chain IDs round to 1e-6 mm, but a smaller redraw of any wall or path can
+        // change a room verdict. Unset and closed neighbors count, so stamp each
+        // source drawing as a whole, once.
+        let drawings: std::collections::BTreeSet<_> =
+            crate::sketch_model::source_profiles(world, src).into_iter().collect();
+        for name in &drawings {
+            if let Some((_, sketch)) = crate::sketch::find(world, name) {
+                hash.write(b"open-chain-drawing-4717");
+                hash.write_usize(name.len());
+                hash.write(name.as_bytes());
+                hash.write_u64(sketch.data.primitive_signature());
+            }
         }
+        let _ = visit_src_chains(world, src, |entity, _, chain, _| {
+            if !chain.is_closed() && chain_overrides.iter().any(|row| {
+                row.entity == entity && row.chain == chain.id()
+                    && matches!(row.side, Some(ChainSide::Left | ChainSide::Right))
+            }) {
+                hash.write(b"open-chain-authored-direction-4717");
+                hash.write_usize(entity.len());
+                hash.write(entity.as_bytes());
+                hash.write(&chain.id().0.to_le_bytes());
+                hash.write_u8(u8::from(chain.authored_reversed()));
+            }
+            Ok(())
+        });
     }
-    let _ = visit_src_chains(world, src, |entity, _, chain, _| {
-        if !chain.is_closed() && chain_overrides.iter().any(|row| {
-            row.entity == entity && row.chain == chain.id()
-                && matches!(row.side, Some(ChainSide::Left | ChainSide::Right))
-        }) {
-            hash.write(b"open-chain-authored-direction-4717");
-            hash.write_usize(entity.len());
-            hash.write(entity.as_bytes());
-            hash.write(&chain.id().0.to_le_bytes());
-            hash.write_u8(u8::from(chain.authored_reversed()));
-        }
-        Ok(())
-    });
+    if drawn_open {
+        hash.write(b"open-chain-drawn-direction-5606-v1");
+        let _ = visit_src_chains(world, src, |entity, _, chain, _| {
+            if !chain.is_closed() {
+                hash.write_usize(entity.len());
+                hash.write(entity.as_bytes());
+                hash.write(&chain.id().0.to_le_bytes());
+                hash.write_u8(u8::from(chain.authored_reversed()));
+            }
+            Ok(())
+        });
+    }
 }

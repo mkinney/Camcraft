@@ -77,6 +77,7 @@ fn generated_contour_and_face() -> flecs_ecs::prelude::World {
         chain_overrides: Vec::new(),
         finish: None,
         finish_feed: None,
+        open_direction: Default::default(),
         tilt: None,
         stock_to_leave: 0.0,
         clearance_z: Height::fixed(25.0),

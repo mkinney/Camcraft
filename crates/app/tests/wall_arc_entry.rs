@@ -56,6 +56,7 @@ fn user_op() -> OpParams {
         chain_overrides: Vec::new(),
         finish: None,
         finish_feed: None,
+        open_direction: Default::default(),
         picks: Default::default(),
     }
 }

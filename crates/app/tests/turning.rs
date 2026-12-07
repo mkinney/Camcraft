@@ -247,6 +247,7 @@ fn a_lathe_shuts_the_mill_door_and_a_millturn_opens_both() {
         chain_overrides: Vec::new(),
         finish: None,
         finish_feed: None,
+        open_direction: Default::default(),
         picks: Default::default(),
     };
     let Err(err) = CreateOperation::new(&world, "C1", "EM-0400-2FL", SrcRef::Stock, contour.clone())

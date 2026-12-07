@@ -61,6 +61,7 @@ fn contour_params(comp: Compensation) -> OpParams {
         chain_overrides: Vec::new(),
         finish: None,
         finish_feed: None,
+        open_direction: Default::default(),
         picks: Default::default(),
     }
 }

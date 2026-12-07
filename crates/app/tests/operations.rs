@@ -122,6 +122,7 @@ fn contour_params() -> OpParams {
         chain_overrides: Vec::new(),
         finish: None,
         finish_feed: None,
+        open_direction: Default::default(),
         picks: Default::default(),
     }
 }
@@ -2627,6 +2628,7 @@ fn a_closed_chain_routes_the_boundary_path_not_a_centerline() {
         chain_overrides: Vec::new(),
         finish: None,
         finish_feed: None,
+        open_direction: Default::default(),
         picks: Default::default(),
     };
     history.execute(
@@ -3452,6 +3454,7 @@ fn selection_notes_report_stitching_and_extension() {
         chain_overrides: Vec::new(),
         finish: None,
         finish_feed: None,
+        open_direction: Default::default(),
         picks: Default::default(),
     };
     let notes = operation::selection_notes(&world, None, &items, &contour);
@@ -3503,6 +3506,7 @@ fn contour_at(side: Side, z: f64) -> OpParams {
         chain_overrides: Vec::new(),
         finish: None,
         finish_feed: None,
+        open_direction: Default::default(),
         picks: Default::default(),
     }
 }

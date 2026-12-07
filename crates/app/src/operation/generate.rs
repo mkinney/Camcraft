@@ -648,6 +648,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             picks,
             finish,
             finish_feed,
+            open_direction,
             ..
         } => {
             // Backstop for a committed file that carries Inside on a
@@ -742,7 +743,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 picks: picks.clone(),
                 stock_footprint,
             };
-            let (region, path) = if let Some(plan_res) = sketch_contour.take() {
+            let was_sketch_contour = sketch_contour.is_some();
+            let (region, mut path) = if let Some(plan_res) = sketch_contour.take() {
                 let mut carry = |reach: &Region, candidate: &Toolpath| -> Option<f64> {
                     carry_need!(reach, candidate)
                 };
@@ -1048,6 +1050,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     (region, path)
                 }
             } };
+            if !was_sketch_contour && *open_direction == super::OpenDirection::Drawn {
+                path.notes.push(
+                    "open_direction 'drawn' applies to open DXF sketch chains only; solid edges keep climb direction".into(),
+                );
+            }
             (region, path)
         }
         OpParams::Pocket {

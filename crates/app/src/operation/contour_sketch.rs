@@ -26,6 +26,8 @@ pub(super) struct ResolvedSketchChain {
     pub(super) label: String,
     pub(super) closed: bool,
     pub(super) pts: Vec<Point2>,
+    /// Canonical endpoints `(pts[0], pts[last])` in world XY before WCS yaw rotation.
+    pub(super) world_ends: (Point2, Point2),
     /// Sampling sagitta plus placement arithmetic allowance, before the grid.
     pub(super) sample_error: f64,
     pub(super) parent: Option<ChainId>,
@@ -44,37 +46,24 @@ pub(super) struct SketchContourPlan {
     pub(super) items: Vec<ResolvedSketchChain>,
     pub(super) region_loops: Vec<Loop>,
     pub(super) notes: Vec<String>,
+    pub(super) open_direction: super::OpenDirection,
 }
 
 impl SketchContourPlan {
     pub(super) fn rotate_xy(&mut self, rot: &Rot2) -> Result<(), GenError> {
         for item in &mut self.items {
-            for p in &mut item.pts {
-                *p = rot.p2(*p);
-            }
+            for p in &mut item.pts { *p = rot.p2(*p); }
         }
-        self.region_loops = self
-            .region_loops
-            .iter()
-            .map(|l| rot.loop2(l))
-            .collect::<Result<Vec<_>, _>>()?;
+        self.region_loops = self.region_loops.iter().map(|l| rot.loop2(l)).collect::<Result<Vec<_>, _>>()?;
         Ok(())
     }
 
     pub(super) fn open_chains(&self) -> Vec<Vec<Point2>> {
-        self.items
-            .iter()
-            .filter(|i| !i.closed)
-            .map(|i| i.pts.clone())
-            .collect()
+        self.items.iter().filter(|i| !i.closed).map(|i| i.pts.clone()).collect()
     }
 
     pub(super) fn region(&self) -> Result<Option<Region>, GenError> {
-        if self.region_loops.is_empty() {
-            Ok(None)
-        } else {
-            Ok(Some(Region::new(self.region_loops.clone())?))
-        }
+        if self.region_loops.is_empty() { Ok(None) } else { Ok(Some(Region::new(self.region_loops.clone())?)) }
     }
 }
 
@@ -84,27 +73,13 @@ pub(crate) fn is_sketch_contour(world: &World, src: &SrcRef, params: &OpParams) 
     matches!(params, OpParams::Contour { .. }) && !crate::sketch_model::source_profiles(world, src).is_empty()
 }
 
-pub(super) fn resolve_plan(
-    world: &World,
-    src: &SrcRef,
-    params: &OpParams,
-) -> Result<SketchContourPlan, GenError> {
-    let OpParams::Contour {
-        tolerance,
-        side,
-        climb,
-        chain_overrides,
-        ..
-    } = params
-    else {
+pub(super) fn resolve_plan(world: &World, src: &SrcRef, params: &OpParams) -> Result<SketchContourPlan, GenError> {
+    let OpParams::Contour { tolerance, side, climb, chain_overrides, open_direction, .. } = params else {
         return Err(GenError::Invalid("not a 2D Contour operation".into()));
     };
     super::contour_chain_rows::generation_check(world, src, params)?;
     let items = collect_chains(world, src, *tolerance, *side, *climb, chain_overrides)?;
-    let mut region_loops = Vec::new();
-    let mut closed_outer = 0usize;
-    let mut closed_inside = 0usize;
-    let mut open_count = 0usize;
+    let (mut region_loops, mut closed_outer, mut closed_inside, mut open_count) = (Vec::new(), 0usize, 0usize, 0usize);
     for item in &items {
         if item.closed {
             region_loops.push(Loop::new(item.pts.clone())?);
@@ -116,12 +91,8 @@ pub(super) fn resolve_plan(
             open_count += 1;
         }
     }
-    let notes = super::contour_sketch_open::notes(&items, closed_outer, closed_inside, open_count);
-    Ok(SketchContourPlan {
-        items,
-        region_loops,
-        notes,
-    })
+    let notes = super::contour_sketch_open::notes(&items, closed_outer, closed_inside, open_count, *open_direction);
+    Ok(SketchContourPlan { items, region_loops, notes, open_direction: *open_direction })
 }
 
 pub(super) fn validate_plan(plan: &SketchContourPlan, control_comp: bool, comp_name: &str) -> Result<(), GenError> {
@@ -270,7 +241,6 @@ pub(super) fn generate_plan(
     let mut skips: Vec<String> = Vec::new();
     let spec_opt = avoid.filter(|s| !s.is_empty());
     let multi_items = plan.items.len() > 1;
-    append_notes(&mut path.notes, plan.notes.clone());
 
     let run_closed = |reg: &Region, p: &ContourParams| -> Result<Toolpath, GenError> {
         match spec_opt {
@@ -365,7 +335,7 @@ pub(super) fn generate_plan(
     }
 
     for item in plan.items.iter().filter(|i| !i.closed) {
-        let res = super::contour_sketch_open::generate(item, cp, op_climb, spec_opt, &walls);
+        let res = super::contour_sketch_open::generate(item, cp, op_climb, plan.open_direction, spec_opt, &walls);
         match res {
             Ok(next) => {
                 super::contour_sketch_open::check_unset_path(&walls, item, &next, cp)
@@ -392,7 +362,10 @@ pub(super) fn generate_plan(
         }
     }
 
-    append_notes(&mut path.notes, skips);
+    let mut all_notes = plan.notes;
+    append_notes(&mut all_notes, std::mem::take(&mut path.notes));
+    append_notes(&mut all_notes, skips);
+    path.notes = all_notes;
     if path.moves.is_empty()
         && let Some(e) = blocked_err
     {

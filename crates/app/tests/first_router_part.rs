@@ -206,6 +206,7 @@ fn build_demo_world() -> flecs_ecs::prelude::World {
         chain_overrides: Vec::new(),
         finish: None,
         finish_feed: None,
+        open_direction: Default::default(),
         picks: Default::default(),
     };
     h.execute(&world, CreateOperation::new(&world, "2D Contour1", "EM-0600-4FL", SrcRef::Selection(contour_picks), contour_params).expect("contour op"));

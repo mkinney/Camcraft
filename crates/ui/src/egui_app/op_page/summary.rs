@@ -6,7 +6,7 @@
 
 use camcraft_app::machining2d::{Lead, Side};
 use camcraft_app::model;
-use camcraft_app::operation::OpParams;
+use camcraft_app::operation::{OpParams, OpenDirection};
 use camcraft_app::units;
 
 use crate::state::State;
@@ -23,7 +23,7 @@ pub(crate) fn summary(state: &State, sec: usize) -> String {
     let u = state.units();
     let len = |v: f64| units::len(v, u, 3);
     let OpParams::Contour {
-        stock_to_leave, clearance_z, top_z, bottom_z, feed, climb, side, lead, tolerance, tab_count, entry, links, tilt, finish, ..
+        stock_to_leave, clearance_z, top_z, bottom_z, feed, climb, side, lead, tolerance, tab_count, entry, links, tilt, finish, open_direction, ..
     } = &state.op_ui.params
     else {
         return String::new();
@@ -53,7 +53,8 @@ pub(crate) fn summary(state: &State, sec: usize) -> String {
                 Side::Outside => "Outside",
             };
             let dir = if *climb { "Climb" } else { "Conventional" };
-            format!("{picks}{DOT}{side}{DOT}{dir}")
+            let open = if *open_direction == OpenDirection::Drawn { format!("{DOT}Open: Drawn") } else { String::new() };
+            format!("{picks}{DOT}{side}{DOT}{dir}{open}")
         }
         SEC_HEIGHTS => {
             let setup = model::find_by_name(&state.world, &state.op_ui.name)

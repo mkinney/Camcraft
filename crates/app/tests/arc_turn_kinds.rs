@@ -288,6 +288,7 @@ fn contour_params(blend: bool, radius: Option<f64>) -> OpParams {
         chain_overrides: Vec::new(),
         finish: None,
         finish_feed: None,
+        open_direction: Default::default(),
         tilt: None,
         stock_to_leave: 0.0,
         clearance_z: Height::fixed(25.0),

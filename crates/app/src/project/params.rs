@@ -227,6 +227,10 @@ pub enum ParamsDto {
         /// #4303: the finish feed override; absent follows `feed`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         finish_feed: Option<f64>,
+        /// #5606: how unset (centerline) open DXF sketch chains choose travel
+        /// direction; absent is `climb`. A file holding `drawn` says v95.
+        #[serde(default, skip_serializing_if = "OpenDirectionDto::is_default")]
+        open_direction: OpenDirectionDto,
         #[serde(default, skip_serializing_if = "PathPicksDto::is_empty")]
         picks: PathPicksDto,
     },

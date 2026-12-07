@@ -51,7 +51,12 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
         .iter()
         .filter_map(|entity| entity.operation.as_ref())
         .any(|op| asks_predrilled_only(&op.params));
-    if holds_predrilled_only { fed.max(super::file::PREDRILLED_ONLY_PROJECT_VERSION) } else { fed }
+    let predrilled = if holds_predrilled_only { fed.max(super::file::PREDRILLED_ONLY_PROJECT_VERSION) } else { fed };
+    // #5606: a 2D Contour with `open_direction: "drawn"` steps above v94.
+    let holds_open_direction = entities.iter().filter_map(|entity| entity.operation.as_ref()).any(|op| {
+        matches!(&op.params, ParamsDto::Contour { open_direction, .. } if !open_direction.is_default())
+    });
+    if holds_open_direction { predrilled.max(super::file::OPEN_DIRECTION_PROJECT_VERSION) } else { predrilled }
 }
 
 /// #1449: the operation's saved approach says "pre-drilled only", on any

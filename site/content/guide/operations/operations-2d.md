@@ -174,6 +174,23 @@ An explicit Left/Right choice takes precedence over the operation Side
 setting for that chain. Closed sketch chains keep their Auto, Inside and
 Outside choices.
 
+**Open chain direction** (Geometry tab, shown for DXF profiles with open
+chains) controls how **Centerline** open sketch chains pick their cutting
+direction:
+
+- **Climb** (default) travels each open centerline in its canonical order,
+  flipped by **Climb milling** and per-chain **Reverse**.
+- **Drawn** (`"open_direction": "drawn"` in MCP) travels each open centerline
+  in its drawn direction (first primitive in import order, after mirroring),
+  flipped by per-chain **Reverse** only. Use **Drawn** when one layer holds
+  open cuts drawn in different directions, such as opposite edges approaching
+  from air on each side. Closed chains and **Left**/**Right** sided open
+  chains keep their **Climb milling** and side rules.
+
+Each generated open sketch chain writes a path note naming its travel mode
+and world start/end coordinates. Replacing a drawing with reversed line
+endpoints makes a **Drawn** operation out of date so it regenerates.
+
 Re-picking geometry or changing the source removes inherited Left/Right
 choices for chains no longer selected; Undo restores the source and its
 choices together. Old inactive Inside/Outside or Reverse rows have no
@@ -241,6 +258,7 @@ tilted work offset, the preview can show a ride that Generate refuses.
 | Tab | Setting | Default |
 |---|---|---|
 | Geometry | Side | Auto (Inside, Outside); Auto may resolve to Inside from the picked rings, and says so |
+| Geometry | Open chain direction | Climb (Climb, Drawn); shown for DXF open chains; Drawn cuts each open centerline in its drawn direction |
 | Geometry | Tolerance | 0.01 |
 | Heights | Retract Z (between passes) | stock top + 10 |
 | Heights | Stepdown | 5 |

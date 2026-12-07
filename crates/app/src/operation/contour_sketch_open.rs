@@ -10,9 +10,15 @@ use crate::model;
 use crate::schema::Operation;
 
 use super::contour_sketch::{ResolvedSketchChain, resolve_plan, validate_plan};
-use super::{ChainSide, OpParams, SrcRef};
+use super::{ChainSide, OpParams, OpenDirection, SrcRef};
 
-pub(super) fn notes(items: &[ResolvedSketchChain], outside: usize, inside: usize, open: usize) -> Vec<String> {
+pub(super) fn notes(
+    items: &[ResolvedSketchChain],
+    outside: usize,
+    inside: usize,
+    open: usize,
+    open_direction: OpenDirection,
+) -> Vec<String> {
     if outside + inside + open == 0 { return Vec::new() }
     let sided = items.iter().filter(|item| item.open_side.is_some()).count();
     let summary = if sided == 0 {
@@ -20,7 +26,15 @@ pub(super) fn notes(items: &[ResolvedSketchChain], outside: usize, inside: usize
     } else {
         format!("DXF sketch contour: {outside} outside, {inside} inside, {} open centerline, {sided} sided open", open - sided)
     };
-    vec![summary]
+    let mut out = vec![summary];
+    if open_direction == OpenDirection::Drawn {
+        if open > sided {
+            out.push("open centerline chains follow their drawn direction (flipped by per-chain Reverse)".into());
+        } else {
+            out.push("open_direction 'drawn' applies to open centerline sketch chains only; no open centerline chain is selected".into());
+        }
+    }
+    out
 }
 
 pub(super) fn side_refusal(world: &World, src: &SrcRef, params: &OpParams) -> Option<String> {
@@ -146,11 +160,13 @@ fn ride(item: &ResolvedSketchChain, walls: &[SidedWall], distance: f64, check_no
 
 pub(super) fn generate(
     item: &ResolvedSketchChain, params: &ContourParams, climb: bool,
+    open_direction: OpenDirection,
     avoid: Option<&crate::verify::AvoidSpec>, walls: &SidedWalls,
 ) -> Result<Toolpath, GenError> {
+    let drawn_unset = item.open_side.is_none() && open_direction == OpenDirection::Drawn;
     let mut cp = params.clone();
     cp.side = Side::Auto;
-    cp.climb = if item.open_side.is_some() { climb } else { item.eff_climb };
+    cp.climb = if item.open_side.is_some() { climb } else if drawn_unset { true } else { item.eff_climb };
     if item.open_side.is_some() {
         if cp.tab_count > 0 {
             return Err(GenError::Invalid(format!("{}: tabs are not supported on a sided open sketch chain; clear the tabs", item.label)));
@@ -164,7 +180,22 @@ pub(super) fn generate(
     }
     let distance = cp.tool_diameter * 0.5 + cp.stock_to_leave;
     let check_nominal = avoid.is_none_or(|spec| spec.is_empty());
-    let run = ride(item, &walls.all, distance, check_nominal)?;
+    let mut run = ride(item, &walls.all, distance, check_nominal)?;
+    if drawn_unset {
+        if item.authored_reversed ^ item.reverse {
+            run.reverse();
+        }
+        if check_nominal
+            && let Some(q) = cp.picks.first(crate::path_picks::PickRole::Start).map(|k| k.xy)
+            && run.first().copied() != Some(q)
+        {
+            return Err(GenError::Invalid(format!(
+                "start point ({:.3}, {:.3}): open sketch chain {} starts at its drawn start; \
+                 pick that exact endpoint or clear the start point",
+                q.x, q.y, item.label
+            )));
+        }
+    }
     let path = match avoid {
         Some(spec) => machining2d::contour_along_chain_avoid(&run, &cp, spec),
         None => machining2d::contour_along_chain(&run, &cp),
@@ -179,8 +210,34 @@ pub(super) fn generate(
     if let Some(side) = item.open_side {
         machining2d::sided_chain_path_clear(&path, &walls.all, distance, cp.links.approach.entry_top(cp.top_z))
             .map_err(|error| error.map_msg(|message| format!("{}: {message}", item.label)))?;
-        path.notes.push(format!("{}: {} of the authored chain after reversal, offset {:.3} mm (cutter radius plus wall stock)",
-            item.label, side.word(), cp.tool_diameter * 0.5 + cp.stock_to_leave));
+        let source_fwd = !(item.authored_reversed ^ item.reverse);
+        let fwd = source_fwd == ((side == ChainSide::Left) == climb);
+        let (s, e) = if fwd { item.world_ends } else { (item.world_ends.1, item.world_ends.0) };
+        let mode = if climb { "climb" } else { "conventional" };
+        path.notes.push(format!(
+            "{}: {} of the authored chain after reversal, offset {:.3} mm (cutter radius plus wall stock), {mode} from ({:.3}, {:.3}) to ({:.3}, {:.3})",
+            item.label, side.word(), distance, s.x, s.y, e.x, e.y
+        ));
+    } else if drawn_unset {
+        let fwd = !(item.authored_reversed ^ item.reverse);
+        let (s, e) = if fwd { item.world_ends } else { (item.world_ends.1, item.world_ends.0) };
+        let how = if item.reverse { "reversed drawn direction" } else { "drawn direction" };
+        path.notes.push(format!(
+            "{}: open centerline travels in {how} from ({:.3}, {:.3}) to ({:.3}, {:.3})",
+            item.label, s.x, s.y, e.x, e.y
+        ));
+    } else {
+        let (s, e) = if item.eff_climb { item.world_ends } else { (item.world_ends.1, item.world_ends.0) };
+        let how = match (climb, item.reverse) {
+            (true, false) => "climb",
+            (false, false) => "conventional",
+            (true, true) => "climb (reversed)",
+            (false, true) => "conventional (reversed)",
+        };
+        path.notes.push(format!(
+            "{}: open centerline travels by {how} from ({:.3}, {:.3}) to ({:.3}, {:.3})",
+            item.label, s.x, s.y, e.x, e.y
+        ));
     }
     Ok(path)
 }

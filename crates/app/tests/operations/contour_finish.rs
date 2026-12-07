@@ -103,6 +103,7 @@ fn contour(finish: Option<ContourFinish>, finish_feed: Option<f64>, tab_count: u
         chain_overrides: Vec::new(),
         finish,
         finish_feed,
+        open_direction: Default::default(),
         picks: Default::default(),
     }
 }

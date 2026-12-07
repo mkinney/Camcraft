@@ -513,6 +513,7 @@ fn arc_move_round_trips() {
                 chain_overrides: Vec::new(),
                 finish: None,
                 finish_feed: None,
+                open_direction: Default::default(),
                 picks: Default::default(),
             },
         )
@@ -1198,6 +1199,7 @@ fn a_selection_round_trips_and_stays_ok() {
         chain_overrides: Vec::new(),
         finish: None,
         finish_feed: None,
+        open_direction: Default::default(),
         picks: Default::default(),
     };
     history.execute(
@@ -2714,6 +2716,7 @@ fn level_link_choice_round_trips_and_the_default_writes_no_key() {
             chain_overrides: Vec::new(),
             finish: None,
             finish_feed: None,
+            open_direction: Default::default(),
             picks: Default::default(),
         };
         history.execute(
@@ -2806,6 +2809,7 @@ fn side_choice_round_trips_and_a_hand_edited_inside_refuses_at_generate() {
                 chain_overrides: Vec::new(),
                 finish: None,
                 finish_feed: None,
+                open_direction: Default::default(),
                 picks: Default::default(),
             },
         )
@@ -2884,6 +2888,7 @@ fn side_choice_round_trips_and_a_hand_edited_inside_refuses_at_generate() {
                 chain_overrides: Vec::new(),
                 finish: None,
                 finish_feed: None,
+                open_direction: Default::default(),
                 picks: Default::default(),
             },
         )

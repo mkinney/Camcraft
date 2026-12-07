@@ -53,6 +53,7 @@ fn contour_op(lead: Lead, links: Links) -> OpParams {
         chain_overrides: Vec::new(),
         finish: None,
         finish_feed: None,
+        open_direction: Default::default(),
         picks: Default::default(),
     }
 }

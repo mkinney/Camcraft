@@ -17,7 +17,7 @@ pub(super) mod numeric;
 pub(super) use camcraft_app::machining2d::{ARC_FIT_TOL, FaceHoles, Lead, PocketStrategy, Side};
 pub(super) use camcraft_app::model;
 pub(super) use camcraft_app::operation::{
-    self, ChainOverride, ChainSide, Height, OpParams, SrcRef, Tilt,
+    self, ChainOverride, ChainSide, Height, OpParams, OpenDirection, SrcRef, Tilt,
 };
 pub(super) use camcraft_app::units::{self, Unit};
 
@@ -321,11 +321,17 @@ pub(super) fn sketch_chain_overrides_ui(
     ui: &mut Ui,
     world: &World,
     src: &SrcRef,
+    open_direction: &mut OpenDirection,
     overrides: &mut Vec<ChainOverride>,
 ) {
     let infos = crate::frame_cost::time("ui/properties.op.fields.sketch_chain_overrides", || {
         operation::sketch_chain_infos(world, src)
     });
+    if infos.iter().any(|info| !info.closed) || *open_direction == OpenDirection::Drawn {
+        let mut dir_idx = usize::from(*open_direction == OpenDirection::Drawn);
+        prop_row(ui, "Open chain direction", |ui| combo(ui, "c_open_dir", &mut dir_idx, &["Climb", "Drawn"]));
+        *open_direction = if dir_idx == 1 { OpenDirection::Drawn } else { OpenDirection::Climb };
+    }
     if infos.is_empty() {
         return;
     }

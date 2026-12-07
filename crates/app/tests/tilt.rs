@@ -397,6 +397,7 @@ fn tilt_on_a_picked_selection_refuses_by_name() {
         chain_overrides: Vec::new(),
         finish: None,
         finish_feed: None,
+        open_direction: Default::default(),
         picks: Default::default(),
     };
     // The prismatic control: the same pick on the same part is legal.

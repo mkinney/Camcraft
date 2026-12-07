@@ -188,6 +188,9 @@ pub enum OpParams {
         /// #4303: the wall feed of the finishing and spring passes; `None`
         /// follows `feed`.
         finish_feed: Option<f64>,
+        /// #5606: how unset (centerline) open DXF sketch chains choose travel
+        /// direction; `Climb` preserves legacy canonical ordering.
+        open_direction: super::area::OpenDirection,
         picks: crate::path_picks::PathPicks,
     },
     Pocket {
