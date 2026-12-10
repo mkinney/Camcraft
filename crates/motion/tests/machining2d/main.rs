@@ -21,6 +21,7 @@ mod pocket_retract_feed;
 mod pocket_wall_finish;
 mod pocket_wall_finish_levels;
 mod rest2d;
+mod rest_air;
 mod rest_corner_relief;
 mod rest_previous;
 mod rest_relief;

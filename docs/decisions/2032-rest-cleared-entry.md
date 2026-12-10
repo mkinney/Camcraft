@@ -48,3 +48,38 @@ the cleared band beside a corner ring does not have, and swinging one
 there cuts the wall, so those entries keep the rest center's own dive.
 Replacing the straight feed with a path inside the clear region would
 be a new planner.
+
+**Narrowed refusal (review of PR #6024 at `2c397a7f9`):** The refusal
+failed four existing tests. One cause was narrowed: an open chain that
+opens with a closed corner piece starts at that piece's far tip, and the
+piece's own arc hides the tip from the cleared room. That piece now runs
+as its own closed pass and rotates its seam to a vertex the room can
+feed. The rest of the chain starts at its next piece and is seated in
+turn; the join feed between the two becomes an ordinary link. The bull
+nose case of `the_rest_path_cuts_what_was_left_and_keeps_the_walls` now
+plans with the cleared plunge. Dropped: counting stock that an earlier
+pass of the same level cut as proved clear. A blended or arc-fitted
+earlier pass does not run through its polyline's vertices, so that
+proof would not hold.
+
+Three cases still have no straight proved feed, and the refusal is
+correct for each. Each test now asserts the named refusal for the
+plunge, then cuts with the helix entry, the ordinary entry that #2032
+keeps as an explicit separate choice:
+
+- `previous_stock_to_leave_drops_cleared_floor_hole_lap`, 5.8 mm left:
+  a full rest ring of the band stands between the cleared room and the
+  corner pieces, so every straight feed crosses that ring.
+- `the_rest_path_cuts_what_was_left_and_keeps_the_walls`, mixed tools:
+  a second rest pass stands between the cleared room and a corner piece.
+- `fig8_rest_pocket_says_pass_start_is_not_used`: no straight feed to
+  the waist pieces stays inside the legal centers.
+
+The short lead posted when the pass start is not proved clear lies on
+cleared floor by less than the rest reach. The rest tests' cleared-floor
+measure counted it as a ring lap (0.13 mm in
+`deep_corner_and_filleted_turns_clear_residue_without_cleared_floor_laps`).
+#2032 changes the entry, not the ring legs of #1816, so that measure now
+skips a lead shorter than the rest reach straight after a plunge, and
+still counts every ring leg. Dropped: dropping the lead, which lets the
+plunge disc meet the rest by up to that distance.

@@ -146,7 +146,17 @@ fn the_rest_path_cuts_what_was_left_and_keeps_the_walls() {
     for (name, region, mut stock) in scenarios() {
         let path = {
             let cols = stock.columns().unwrap();
-            rest_pocket_previous(&region, &pp(TOOL_D, BOTTOM, 0.0), &previous_ops(), Some(&cols))
+            let mut p = pp(TOOL_D, BOTTOM, 0.0);
+            if name.starts_with("mixed tools") {
+                // A second rest pass stands between the cleared room and a
+                // corner piece: every straight feed to that piece crosses
+                // it, so the cleared plunge is refused by name (#2032).
+                // The ordinary entry, an explicit separate choice, still cuts.
+                let why = rest_pocket_previous(&region, &p, &previous_ops(), Some(&cols)).map(|_| ()).unwrap_err().to_string();
+                assert!(why.contains("no proved cleared-space entry") && why.contains("no entry hole is assumed"), "{name}: {why}");
+                p.entry = Entry3D::Helix;
+            }
+            rest_pocket_previous(&region, &p, &previous_ops(), Some(&cols))
                 .unwrap_or_else(|e| panic!("{name}: {e}"))
         };
         assert!(path.notes.iter().any(|n| n.contains("reads the stock that the previous operations leave")), "{name}: {:?}", path.notes);

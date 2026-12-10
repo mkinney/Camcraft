@@ -89,11 +89,30 @@ fn pocket_op(
     start: PassStart,
     rest: Option<RestParams>,
 ) -> Toolpath {
+    pocket_op_entry(world, h, name, zmin, strategy, start, rest, None).unwrap_or_else(|e| panic!("generate: {e}"))
+}
+
+/// [`pocket_op`] with the entry set (`None` keeps the default), and the
+/// generator's refusal returned, not panicked.
+#[allow(clippy::too_many_arguments)]
+fn pocket_op_entry(
+    world: &World,
+    h: &mut History,
+    name: &str,
+    zmin: f64,
+    strategy: PocketStrategy,
+    start: PassStart,
+    rest: Option<RestParams>,
+    entry_as: Option<Entry3D>,
+) -> Result<Toolpath, String> {
     let src = sel(name, horizontal_face(world, name, zmin));
     let mut p = pocket(zmin + 20.0, zmin);
-    if let OpParams::Pocket { clearance_z, top_z, bottom_z, stepdown, stepover, strategy: s, pass_start, rest: r, .. } =
+    if let OpParams::Pocket { clearance_z, top_z, bottom_z, stepdown, stepover, strategy: s, pass_start, rest: r, entry, .. } =
         &mut p
     {
+        if let Some(e) = entry_as {
+            *entry = e;
+        }
         *clearance_z = Height { reference: HeightReference::TopOfStock, offset: 10.0 };
         *top_z = Height { reference: HeightReference::TopOfStock, offset: 0.0 };
         *bottom_z = Height { reference: HeightReference::BottomOfSelection, offset: 1.5 };
@@ -106,9 +125,10 @@ fn pocket_op(
     let area = AreaControls { containment: Some(Containment::Outside), ..Default::default() };
     h.execute(world, CreateOperation::new(world, "P1", EM8, src, p.clone()).expect("create"));
     h.execute(world, EditOperationParams::with_area(world, "P1", p, area).expect("area"));
-    h.execute(world, camcraft_app::commands::GenerateOperation::new(world, "P1").expect("generate"));
+    let generate = camcraft_app::commands::GenerateOperation::new(world, "P1").map_err(|e| e.to_string())?;
+    h.execute(world, generate);
     let e = model::find_by_name(world, "P1").expect("op");
-    model::toolpath_of(world, &e).expect("cached").path.clone()
+    Ok(model::toolpath_of(world, &e).expect("cached").path.clone())
 }
 
 /// Each cut level, by Z: where its first ring starts (the end of the
@@ -239,7 +259,17 @@ fn fig8_rest_pocket_says_pass_start_is_not_used() {
         previous_stock_to_leave: 0.0,
         allowance: 0.0,
     };
-    let path = pocket_op(&world, &mut h, &name, stock.0.z, PocketStrategy::Waterline, PassStart::Outside, Some(rest));
+    // The fig8 waist pieces have no straight feed from the cleared room
+    // inside the legal centers: the cleared plunge is refused by name
+    // (#2032), not dived. The ordinary entry, an explicit separate choice,
+    // still plans, and says that the pass start is not used.
+    let why = pocket_op_entry(&world, &mut h, &name, stock.0.z, PocketStrategy::Waterline, PassStart::Outside, Some(rest), None)
+        .map(|_| ())
+        .unwrap_err();
+    assert!(why.contains("no proved cleared-space entry") && why.contains("no entry hole is assumed"), "{why}");
+    let (world, mut h, name, stock) = fig8_world();
+    let path = pocket_op_entry(&world, &mut h, &name, stock.0.z, PocketStrategy::Waterline, PassStart::Outside, Some(rest), Some(Entry3D::Helix))
+        .unwrap_or_else(|e| panic!("generate: {e}"));
     assert!(path.notes.iter().any(|n| n == PASS_START_REST_NOTE), "the rest note: {:?}", path.notes);
 }
 

@@ -15,6 +15,8 @@ use camcraft_motion::machining2d::{
 };
 use camcraft_motion::verify::{verify, Mode, ToolGeom, VerifyContext, Warning};
 
+use super::rest_air::cleared_floor_feed_len;
+
 const W: f64 = 60.0;
 const H: f64 = 40.0;
 const CORNER: f64 = 3.0;
@@ -382,33 +384,6 @@ fn degenerate_pockets_error_and_never_panic() {
     assert!(rest_pocket(&rounded(W, H, CORNER), &bad, &prev()).is_err());
 }
 
-/// Measure total XY length of flat feed moves below `top_z` whose
-/// sub-segments (sampled every 0.05 mm) lie outside `zone`.
-fn cleared_floor_feed_len(path: &Toolpath, top_z: f64, zone: &Region) -> f64 {
-    let mut air = 0.0;
-    for m in &path.moves {
-        if m.kind != MoveKind::Feed || (m.from.z - m.to.z).abs() >= 1e-9 || m.from.z >= top_z - 1e-9 {
-            continue;
-        }
-        for (a, b) in m.chords(0.005) {
-            let len = (b.x - a.x).hypot(b.y - a.y);
-            if len <= 1e-9 {
-                continue;
-            }
-            let steps = (len / 0.05).ceil().max(1.0) as usize;
-            let step = len / steps as f64;
-            for k in 0..steps {
-                let t = (k as f64 + 0.5) / steps as f64;
-                let mid = Point2::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
-                if !zone.contains(mid) {
-                    air += step;
-                }
-            }
-        }
-    }
-    air
-}
-
 #[test]
 fn rest_rings_do_not_feed_over_cleared_floor() {
     let region = rounded(W, H, CORNER);
@@ -488,7 +463,16 @@ fn previous_stock_to_leave_drops_cleared_floor_hole_lap() {
         let rest = RestParams { previous_stock_to_leave: leave, ..prev() };
         let plan = rest_plan(&region, TOOL_D, 0.0, &rest).unwrap();
         let allowed = plan.rest.offset(TOOL_D * 0.5 + REST_REACH * 0.5 + 0.005).unwrap();
-        let p = pp(PocketStrategy::Waterline);
+        let mut p = pp(PocketStrategy::Waterline);
+        if leave > 5.0 {
+            // A full ring of the band stands between the cleared room and
+            // the corner pieces: no straight feed proves the entry, so the
+            // cleared plunge is refused by name (#2032). The ordinary
+            // entry, an explicit separate choice, still cuts the band.
+            let why = invalid(rest_pocket(&region, &p, &rest));
+            assert!(why.contains("no proved cleared-space entry") && why.contains("no entry hole is assumed"), "{why}");
+            p.entry = Entry3D::Helix;
+        }
         let path = rest_pocket(&region, &p, &rest).unwrap();
         assert_eq!(check(&path, &region, TOOL_D * 0.5), Vec::new(), "leave={leave}");
         let air = cleared_floor_feed_len(&path, p.top_z, &allowed);

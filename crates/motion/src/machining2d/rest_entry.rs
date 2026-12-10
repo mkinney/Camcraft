@@ -136,7 +136,7 @@ pub(super) fn refuse_stock(entry: &RestEntry, g: Guards) -> Result<(), GenError>
 /// rest's reach. A pass with no such feed is refused by name; its own
 /// dive is never kept.
 pub(super) fn seat_passes(
-    passes: &mut [Vec<Point2>],
+    passes: &mut Vec<Vec<Point2>>,
     plan: &RestPlan,
     r: f64,
     g: Guards,
@@ -150,14 +150,32 @@ pub(super) fn seat_passes(
     // Inside this growth the approach is not a cleared-floor lap (#1816).
     let zone = plan.rest.offset(r + REST_REACH * 0.5)?;
     let mut seats = Vec::with_capacity(passes.len());
-    for (i, pass) in passes.iter().enumerate() {
+    let mut i = 0;
+    while i < passes.len() {
+        let pass = &passes[i];
         if pass.len() < 2 || in_region(&room, pass[0]) {
             seats.push(None);
+            i += 1;
             continue;
         }
         // A closed ring can start at any vertex. An open row keeps its start.
         let n_vert = if closed_pass(pass) { pass.len() - 1 } else { 1 };
         let seat = best_seat(pass, n_vert, &spots, &plan.own_center, passes, i);
+        if seat.is_none()
+            && let Some(j) = leading_loop(pass)
+        {
+            // An open chain that opens with a closed piece starts at a
+            // vertex of that piece, and the piece can hide its start from
+            // the cleared room. The piece then runs as its own closed pass,
+            // free to rotate its seam; the rest of the chain starts at its
+            // next piece and is seated in turn (#2032).
+            let tail = pass[j + 1..].to_vec();
+            passes[i].truncate(j + 1);
+            if tail.len() >= 2 {
+                passes.insert(i + 1, tail);
+            }
+            continue;
+        }
         // A pass whose own start is not proved clear and that has no proved
         // feed from cleared space would dive into stock with no proof: the
         // requested entry is refused by name, never kept (#2032).
@@ -165,6 +183,7 @@ pub(super) fn seat_passes(
             return Err(GenError::Invalid(unseated(pass[0])));
         }
         seats.push(seat);
+        i += 1;
     }
     for (pass, seat) in passes.iter_mut().zip(seats) {
         let Some((idx, at)) = seat else { continue };
@@ -232,6 +251,15 @@ fn boundary_spots(room: &Region) -> Vec<Point2> {
 
 fn closed_pass(pass: &[Point2]) -> bool {
     pass.len() >= 3 && dist(pass[0], pass[pass.len() - 1]) <= 1e-4
+}
+
+/// The index where an open chain first comes back to its start, when that
+/// closed piece is followed by more of the chain. `None` for a closed pass.
+fn leading_loop(pass: &[Point2]) -> Option<usize> {
+    if closed_pass(pass) {
+        return None;
+    }
+    (3..pass.len().saturating_sub(1)).find(|&j| dist(pass[0], pass[j]) <= 1e-4)
 }
 
 /// Nearest cleared spot and the seam vertex it may feed to. The chord
