@@ -31,6 +31,10 @@ use super::boundary_turn::{grow_apart, sides_of_chain, snap_turn};
 /// Below this (mm^2) an area is nothing - the island law's noise floor.
 const AREA_EPS: f64 = 1e-4;
 
+/// The erosion (mm) under which a piece of the part outside the holes of
+/// the containment's area is a slicing sliver, not a notch (#6572).
+const NOTCH_SLIVER: f64 = 0.01;
+
 /// #5445: how far an open boundary's air reach stands past the tool and
 /// the leave, so its outer pass clears the stock and a ring trimmed back
 /// to the metal can still be led in from the air (the 3D ladder's lead
@@ -176,15 +180,31 @@ pub(super) fn containment_delta(native: Native, want: Containment, r: f64) -> f6
 /// clearing tool pass the outer edge only (keeping selection holes out
 /// and dropping unreached voids). With setup stock (`stock_reach`),
 /// `Outside` clears out to `stock + 2r` unless walls enclose `pre`.
+///
+/// #6572: `part` is the part material that the island law does not take
+/// out again (a whole-part source). Where the part touches or crosses
+/// the outer edge of `pre` (stock flush with the part, or short of it),
+/// the part is a notch of the outer loop, not a hole of it: the grown
+/// shell and the stock reach would flood it. That part material joins
+/// `holes`, so the tool never passes the edge into it.
 fn reach_past_edge(
     pre: &Region,
     d: f64,
     stock_reach: Option<&Region>,
+    part: Option<&Region>,
     islands: &dyn Fn(Region) -> Result<Region, GenError>,
 ) -> Result<Region, GenError> {
     let shells: Vec<Loop> = pre.loops().iter().filter(|l| l.is_ccw()).cloned().collect();
     let filled = Region::union_all(shells)?;
-    let holes = filled.difference(pre)?;
+    let mut holes = filled.difference(pre)?;
+    if let Some(p) = part {
+        let open = p.difference(pre)?.difference(&holes)?;
+        // The two slicings of one wall leave slivers; only a real piece
+        // of the part outside the holes moves the answer.
+        if open.offset(-NOTCH_SLIVER)?.area().abs() > AREA_EPS {
+            holes = holes.union(&open)?;
+        }
+    }
     let local_grown = grow(&filled, d, CornerStyle::Round)?.difference(&holes)?;
     let band = local_grown.difference(pre)?;
     let pick = |cand: Region| -> Result<(Region, Region), GenError> {
@@ -352,7 +372,8 @@ pub(super) fn resolve(base: Region, ctx: &AreaCtx) -> Result<AreaApplied, GenErr
                 .then(|| ctx.stock.as_ref().map(|s| s.offset(2.0 * r)))
                 .flatten()
                 .transpose()?;
-            area = check(reach_past_edge(&pre_islands, d, sr.as_ref(), &islands)?, "tool containment (the part fills the area)")?;
+            let part = ctx.blocked.as_ref().filter(|_| !ctx.islands);
+            area = check(reach_past_edge(&pre_islands, d, sr.as_ref(), part, &islands)?,"tool containment (the part fills the area)")?;
         } else {
             area = check(grow(&area, d, CornerStyle::Round)?, "tool containment")?;
             if !rides(ctx.family) {
