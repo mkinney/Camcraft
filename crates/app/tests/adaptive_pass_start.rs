@@ -237,3 +237,104 @@ fn mcp_sets_adaptive_pass_start_and_undo_restores_it() {
     assert!(wire.to_string().contains("\"pass_start\":\"inside\""), "{wire}");
     assert_eq!(project::params_from_json(&wire).expect("reads back"), p);
 }
+
+/// #6572 pin 1: on the Section-law face pick (a Selection source, so the
+/// verifier holds the fig8 facets) with an Outside containment, the
+/// level's entry - the first feed of the path, the helix or its
+/// fallback descent - lands outside the part by the full tool radius,
+/// and the verifier finds no gouge on the clear entry.
+#[test]
+fn fig8_outside_adaptive_entry_lands_outside_the_part_and_reads_clean() {
+    let (world, _h, name, stock) = fig8_world();
+    let (path, warnings) = adaptive_op(&world, &name, stock, PassStart::Outside, AdaptiveMethod::Spiral).expect("generates");
+    assert!(!warnings.iter().any(|w| w.contains("Gouge")), "a clear entry reads no gouge: {warnings:?}");
+    let entry = path.moves.iter().find(|m| m.kind != MoveKind::Rapid).expect("an entry move");
+    for p in [entry.from, entry.to] {
+        let d = to_part(&world, &name, p);
+        assert!(d >= R8 - 0.05, "the entry stands {d:.3} mm off the part, inside the tool radius: {p:?}");
+    }
+}
+
+/// #6572 pin 2: the tangency law on the fig8 section (Mode::Area, the
+/// 2D Adaptive mode, with the part's facets as the model): a helix
+/// entry in the air past the part's outer edge with its whole orbit
+/// clear of the wall reads clean; the same helix moved so its orbit
+/// comes within `r` of the part wall is convicted (the post refuses).
+#[test]
+fn fig8_helix_entry_in_air_reads_clean_and_within_r_of_the_wall_is_refused() {
+    use camcraft_app::cl::Move;
+    use camcraft_app::geo2d::{Loop, Point2, Region};
+    use camcraft_app::verify::{Mode, ToolGeom, VerifyContext, Warning, verify};
+    let (world, _h, name, (lo, hi)) = fig8_world();
+    let e = model::find_by_name(&world, &name).expect("part");
+    let facets = model::world_facets(&world, &e).expect("facets");
+    // The Outside band's outer rim: the stock box grown by 2r
+    // (boundary.rs reach_past_edge with stock).
+    let g = 2.0 * R8;
+    let rim = Loop::new(vec![
+        Point2::new(lo.x - g, lo.y - g),
+        Point2::new(hi.x + g, lo.y - g),
+        Point2::new(hi.x + g, hi.y + g),
+        Point2::new(lo.x - g, hi.y + g),
+    ])
+    .expect("loop");
+    let region = Region::new(vec![rim]).expect("region");
+    let tool = ToolGeom { radius: R8, nose_radius: 0.0, flute_len: 40.0, shank_radius: R8, shank_len: 40.0, holder_radius: 20.0, holder_len: 60.0 };
+    let cx = VerifyContext {
+        region: &region,
+        model: Some(&facets),
+        tool: &tool,
+        mode: Mode::Area,
+        stock_top_z: hi.z,
+        clearance_z: hi.z + 10.0,
+        gouge_tol: 0.01,
+        z_tol: 1e-6,
+        ..Default::default()
+    };
+    let gouges = |t: &Toolpath| -> Vec<usize> {
+        verify(t, &cx).into_iter().filter_map(|w| if let Warning::Gouge { at } = w { Some(at) } else { None }).collect()
+    };
+    let z = lo.z + 5.0; // the level of the #2849 pin 3 heights
+    let hr = 1.0; // the op's helix radius
+    // A helix of two turns about `c` from over the stock top down to
+    // `z`, as half-turn arcs (Z-monotone), then a short feed at the level.
+    let helix = |c: Point2| -> Toolpath {
+        let top = hi.z + 1.0;
+        let mut moves = vec![Move::new(MoveKind::Rapid, Point3::new(c.x + hr, c.y, hi.z + 10.0), Point3::new(c.x + hr, c.y, top), None)];
+        let turns = 4;
+        let dz = (top - z) / f64::from(turns);
+        for k in 0..turns {
+            let (z0, z1) = (top - dz * f64::from(k), top - dz * f64::from(k + 1));
+            let (x0, x1) = if k % 2 == 0 { (c.x + hr, c.x - hr) } else { (c.x - hr, c.x + hr) };
+            moves.push(Move::new(MoveKind::Feed, Point3::new(x0, c.y, z0), Point3::new(x1, c.y, z1), Some(300.0)).with_arc(c, true));
+        }
+        moves.push(Move::new(MoveKind::Feed, Point3::new(c.x + hr, c.y, z), Point3::new(c.x + hr + 0.5, c.y, z), Some(500.0)));
+        Toolpath::new(moves)
+    };
+    // Walk out from the fig8's waist (its middle row, where the wall
+    // stands about 7.5 mm right of the centre) to the stock edge, to the
+    // point whose distance to the outline is `want`: the air beside the
+    // waist, inside the Outside band.
+    let (cx0, cy) = (0.5 * (lo.x + hi.x), 0.5 * (lo.y + hi.y));
+    assert!(to_part(&world, &name, Point3::new(cx0 + 7.5, cy, z)) < 1.0, "the waist wall stands 7.5 mm right of the centre");
+    let at = |want: f64| -> Point2 {
+        let (mut a, mut b) = (cx0 + 7.5, hi.x);
+        for _ in 0..60 {
+            let m = 0.5 * (a + b);
+            if to_part(&world, &name, Point3::new(m, cy, z)) < want {
+                a = m;
+            } else {
+                b = m;
+            }
+        }
+        Point2::new(b, cy)
+    };
+    // Clear: every orbit point stands r + 1 mm off the wall.
+    let clear = at(R8 + hr + 1.0);
+    assert!(clear.x + hr + 0.5 + R8 < hi.x + g, "the clear helix stays r inside the band's outer rim");
+    assert_eq!(gouges(&helix(clear)), Vec::<usize>::new(), "a helix in the air clear of the wall reads clean at {clear:?}");
+    // Within r: the orbit's near side stands r - 1 mm off the wall.
+    let near = at(R8 + hr - 1.0);
+    let hits = gouges(&helix(near));
+    assert!(!hits.is_empty(), "a helix whose orbit comes 1 mm inside r of the wall must be convicted at {near:?}");
+}
