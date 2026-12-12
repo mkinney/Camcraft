@@ -51,7 +51,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         hint(ui, "Auto: from cusp height and tool by the scallop law. Stated: the largest distance between neighbouring passes' ball centres, at every station; the passes are spaced unevenly");
         prop_row(ui, "Cusp height", |ui| num(ui, u, tolerance));
         hint(ui, "surface finish: the highest ridge left between adjacent passes, by the scallop law");
-        hint(ui, "the guides steer, they do not bound: the passes follow the picked guide chains' twist and cover the whole part along the axis (or the axial window), all the way round. Picks that share an end join into one guide");
+        hint(ui, "the guides steer, they do not bound: the passes follow the picked guide chains' twist and cover the whole part along the axis (or the axial window), all the way round. Picks that share an end join into one guide; the Geometry tab names them Guide 1, Guide 2, ...");
         axial_window_editor(ui, u, axial_window);
         hint(ui, "the tool stands on the radial from the axis: no lead or lag on this kind yet");
         // A lead or lag stated by a project or MCP is refused at

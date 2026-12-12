@@ -468,7 +468,7 @@ stated ... - raise it"; "Rotary Flow needs a ball-nose tool, ...".
 <!-- catalog:examples:start -->
 **Example cases**
 
-No catalog case yet.
+- [multiaxis/guided](https://github.com/NeoTech/Camcraft/tree/main/examples/catalog/multiaxis/guided)
 <!-- catalog:examples:end -->
 
 {{ <icon name="op-rotary-guided" /> }} ![View of passes that run the length of a turned bar, each bent like the picked guide edge that steers it.](../../../operation-paths.svg#RotaryGuided)
@@ -481,8 +481,8 @@ across them. Choose it when Rotary Parallel's straight passes cross the
 twist at a bad angle, or when the twist changes hand along the part.
 
 **Picks:** one or more edge chains on the Geometry tab: the guides.
-Chains that share an end join into one guide. A face or a point is
-refused.
+Chains that share an end join into one guide, and the Geometry tab names
+them **Guide 1**, **Guide 2**, and so on. A face or a point is refused.
 
 **The guides steer; they do not bound.** Unlike Rotary Flow, the guides
 do not mark the edges of the area. The passes cover the whole part all
