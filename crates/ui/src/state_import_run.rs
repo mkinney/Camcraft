@@ -146,6 +146,7 @@ impl State {
         self.import_file = None;
         self.import_started = None;
         self.import_as_fixture = None;
+        self.forget_link_import();
         // #5955: a failed import of the old document is not the new one's.
         self.import_failure = None;
         self.step_units_ask = None;
