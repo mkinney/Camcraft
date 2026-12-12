@@ -188,3 +188,26 @@ fn no_pick_chamfer_notes_ridden_and_skipped_edges() {
     assert!(note.contains("rides X30.000 Y40.000"), "{note}");
     assert!(note.contains("leaves sharp X30.000 Y25.000 uncut"), "{note}");
 }
+
+#[test]
+fn no_pick_chamfer_with_tilted_origin_keeps_note() {
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(&world, ImportModel::from_mesh("plate", bevelled_outer_with_sharp_pocket()));
+    let stock = SetStock::new(&world, StockShape::FromModel { source: "plate".into() }, Default::default());
+    h.execute(&world, stock.expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == CONE).map(|(_, t)| t).expect("catalog cone");
+    h.execute(&world, AddTool::new(&world, CONE, tool).expect("tool"));
+    let mut p = chamfer(1.0);
+    if let OpParams::Chamfer2D { tilt, .. } = &mut p {
+        *tilt = Some(camcraft_app::operation::Tilt { basis_version: 1, a_deg: 0.0, b_deg: 0.0, origin: [0.0, 0.0, 5.0] });
+    }
+    let op = CreateOperation::new(&world, "OP", CONE, SrcRef::Entity("plate".into()), p);
+    h.execute(&world, op.expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "OP").expect("generate"));
+    let e = camcraft_app::model::find_by_name(&world, "OP").expect("op");
+    let path = &camcraft_app::model::toolpath_of(&world, &e).expect("path").path;
+    let note = path.notes.iter().find(|n| n.starts_with("2D Chamfer:")).expect("chamfer edge note with tilted origin");
+    assert!(note.contains("rides X30.000 Y40.000"), "{note}");
+    assert!(note.contains("leaves sharp X30.000 Y25.000 uncut"), "{note}");
+}

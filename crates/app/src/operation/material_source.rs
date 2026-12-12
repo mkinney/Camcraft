@@ -230,7 +230,7 @@ fn source_region(
         // top loop itself, unchanged); a top edge with no wall within
         // the width refuses by name.
         OpParams::Chamfer2D { width, angle_deg, .. } => {
-            super::chamfer_note::chamfer_ride_with_note(material, frame, *width, *angle_deg, z?, oz).map(|(r, _)| r)
+            super::chamfer_note::chamfer_ride_with_note(material, frame, *width, *angle_deg, z? - oz).map(|(r, _)| r)
         }
         // #1731: the Slot's machine area is the stadium of its EXTENDED
         // ends - the channel the pass is asked to cut. Where the
