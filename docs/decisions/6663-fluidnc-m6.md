@@ -30,12 +30,17 @@ the default, so no existing program changes.
   current tool, so this is safe.
 - Word order is `T<n> M6`, as the grblHAL post writes it. FluidNC reads
   the T word anywhere on the line or before it.
+- With `m6`, a `TOOL 0` is refused by name (a counted warning) and no
+  `T0 M6` is written. The manual ATC page says that `T0` unloads the
+  tool and clears the length offset, so it is not a cutting tool. The
+  `m0` choice writes no T word, so it keeps its behaviour. (Found in
+  the second review of the PR.)
 
 **Dropped.** `G43.1` from the post (FluidNC has no tool table; the ATC
 sets the offset). `M61 Q<n>` at the start (the user sets the first tool
 by hand, per the manual ATC workflow). A third choice for an `M6` with a
 stop after it: no FluidNC page asks for it.
 
-**Cost to change later.** One option in one post, pinned by three tests in
+**Cost to change later.** One option in one post, pinned by five tests in
 `crates/post/tests/script_goldens/script_fluidnc.rs`. The default goldens
 do not depend on it.

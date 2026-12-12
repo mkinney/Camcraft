@@ -511,7 +511,14 @@ function startPreamble() {
         // a manual ATC goes to the change position and a multi-spindle
         // machine selects the spindle before the first cut. No new Z
         // zero is asked for: the controller sets the length offset.
-        block(["T" + ni(tNo), "M6"]);
+        // FluidNC's manual ATC reads T0 M6 as "unload the tool and clear
+        // the length offset", not as a cutting tool: refused by name,
+        // and no M6 is written for it.
+        if (!has(tNo) || tNo < 1) {
+          msg("tool number " + ni(tNo) + " with Tool change T M6 - FluidNC reads T0 M6 as a tool unload, not a cutting tool; number tools from 1");
+        } else {
+          block(["T" + ni(tNo), "M6"]);
+        }
       } else if (toolsLoaded > 0) {
         note("TOOL CHANGE - LOAD T" + ni(tNo) + " - SET Z ZERO - RESUME");
         block(["M0"]);
