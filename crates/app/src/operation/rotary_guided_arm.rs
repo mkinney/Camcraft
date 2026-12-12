@@ -134,6 +134,12 @@ pub(super) fn generate(params: &OpParams, chains: Vec<Vec<Point3>>, cx: &Ctx<'_>
         min_lead: None,
         agree_deg: None,
         max_passes: None,
+        // The kernel's link and band options (#6464, #6466) have no
+        // operation field yet: the defaults keep the one-way, whole-turn
+        // program that #6462 shipped.
+        links: crate::multiaxis::RotaryGuidedLinks::default(),
+        angular_band: None,
+        radial_band: None,
     };
     // M13.5 B: the letter is the machine's - the line the kernel turns
     // the part about must be a rotary the mounted machine states.
