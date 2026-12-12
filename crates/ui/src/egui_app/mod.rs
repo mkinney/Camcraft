@@ -96,10 +96,11 @@ mod layout;
 pub(crate) mod workspace;
 mod load_field;
 mod pass_start_row;
+// #1531: the 3D Finish Waterline's stepdown row.
+mod finish3d_stepdown_row;
 // #2339: the Panel setups window (save, load and delete dock arrangements).
 mod panel_setups;
-// pub(crate) past egui_app: `State::machine_editor` names its draft
-// type (M3.3 stage C), so state.rs has to see through the door.
+// pub(crate): `State::machine_editor` names its draft type (M3.3 C).
 pub(crate) mod machine_editor;
 mod machine_edm;
 // #548: the sinker EDM section of the Machine window.
@@ -110,6 +111,7 @@ mod machine_grid;
 mod machine_table;
 // pub(crate) for the same reason: `State::post_refusal` names its type.
 pub(crate) mod post_refusal;
+pub(crate) mod import_failure;
 // #5503: the Issues card (revD slice 10); pub(crate) for the workspace's pill.
 pub(crate) mod issues_card;
 // #867: the one copyable error widget.
@@ -125,6 +127,7 @@ mod feeds_page;
 mod spindle_row;
 pub(crate) mod approach_page;
 mod lead_page;
+mod offset_pick_rows;
 mod start_exit_rows;
 // #6098: the Geometry tab's Pick holes row.
 mod hole_pick_row;
@@ -223,6 +226,8 @@ mod setup_relative_pick;
 mod setup_workholding_row;
 // #3070: the guided sheet job checklist on the setup's Settings page.
 mod setup_sheet_job_row;
+// #4487: part-in-spindle mode and table stations on the setup's Settings page.
+mod setup_part_in_spindle_row;
 // The operation dialog, split out of `pages` with the property grid
 // (user review 2026-11-06): the frame, the Geometry pick block, the
 // params dispatcher and its kind-family pages, the shared widgets.
@@ -244,6 +249,7 @@ mod probe_page;
 mod plasma_page;
 mod plasma_rules_page;
 mod waterjet_page;
+mod sheet_leads_page;
 mod sheet_tabs_page;
 // #4081: the Laser Profile's page.
 mod laser_page;
@@ -274,6 +280,8 @@ mod op_page;
 pub(crate) mod os_quit;
 mod params_page;
 mod rotary_page;
+// #6463: Rotary Guided's fields (multiaxis_page.rs is at the line law).
+mod rotary_guided_page;
 mod turning_more_page;
 mod thread_infeed_page;
 mod turning_page;
@@ -282,6 +290,8 @@ mod kit_prompt;
 // #5958: closable windows on the kit's `Window` frame.
 mod kit_window;
 mod unsaved_prompt;
+// #5489: Switch / Cancel before a mode tab replaces the machine.
+mod machine_mode_prompt;
 // #1874: the length unit of a STEP file that states none.
 pub(crate) mod step_units_prompt;
 // #3608: Save As / Cancel / Overwrite when the project file changed.
@@ -291,7 +301,7 @@ mod recent_drop;
 mod file_drop;
 // #2950: dropped .mch and .cps files go to the machine and post lists.
 mod setup_file_drop;
-mod gen_overlay;
+mod view_notices;
 // #343: the browser tree, split from panes (rows / pane / operation menu).
 pub(crate) mod browser_tree;
 pub(crate) mod browser_kit;
@@ -437,6 +447,8 @@ mod ribbon_icon_tests;
 mod plasma_ribbon_tests;
 #[cfg(test)]
 mod waterjet_ribbon_tests;
+#[cfg(test)]
+mod sheet_leads_page_tests;
 #[cfg(test)]
 mod sheet_tabs_page_tests;
 #[cfg(test)]

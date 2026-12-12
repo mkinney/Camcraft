@@ -42,7 +42,8 @@ This does not enable operation-plane tilt or other unverified kinds;
 those still receive named refusals. See [Setups](@/guide/set-up/setups.md).
 
 Every kind checks its tool: 3D Pocket cuts with a flat end mill, ball-nose
-or bull-nose, 3D Finish with a ball-nose only, Deburr with a chamfer mill.
+or bull-nose, 3D Finish with a ball-nose (or, in its Waterline pattern
+only, a flat end mill or bull-nose), Deburr with a chamfer mill.
 A wrong tool is refused by name ("'<tool>' is a <kind>; a <operation>
 operation cuts with a ..."), and a document with no suitable tool is told
 to add one to the tool library.
@@ -84,6 +85,7 @@ Adaptive** uses this same roughing path with its adaptive strategy.
 | Passes | Stepover | 3 |
 | Passes | Stock to leave | 0 |
 | Passes | Strategy | Auto (Zigzag, Waterline, Adaptive, Offset rings) |
+| Passes | Pass starts at | Auto (Inside, Outside: read by Waterline, Offset rings, and Adaptive fallback levels) |
 | Passes | Optimal load (% of D) | about 14.6 (used by Adaptive and Offset rings) |
 | Passes | Method (Adaptive only) | Spiral (Trochoidal) |
 | Passes | Offset shells | off |
@@ -93,7 +95,9 @@ Adaptive** uses this same roughing path with its adaptive strategy.
 | Lead in / Lead out | Between passes / Between levels | Keep down / Clearance plane |
 
 Adaptive plans each level at a constant load; a level its planner refuses
-is cut with Offset rings, and the path says so. Under Adaptive, **Method**
+is cut with Offset rings, and the path says so. Such a level starts its
+rings where **Pass starts at** says (Inside or Outside); with Auto it keeps
+the Offset rings order, and a path note names the side. Under Adaptive, **Method**
 chooses Spiral or Trochoidal. Trochoidal clears each level with loops
 that stay inside the area of that level. The loops enter by their own
 bore helix and link over the retract plane, so the Entry and link
@@ -106,8 +110,9 @@ ladder at half the step for what the levels leave standing. **Feed
 optimization** slows heavier bites below the programmed feed (never
 above it).
 
-When **3D Adaptive** falls back to Offset rings, it now raises an
-**Adaptive fell back to Offset rings** warning with the area count.
+When **3D Adaptive** falls back to Offset rings, it raises an
+**Adaptive fell back to Offset rings** warning counting one for each
+fallback level (and area).
 Read the operation's warnings and path notes: the notes name each area
 and why the adaptive planner could not cut it. For example, an offset
 shell keeps Offset rings because the adaptive plan's lifted returns are
@@ -209,6 +214,14 @@ rest leg, in its coarse pass) has cleared everything under its disc, so a
 face mill finishing after a rough dives straight where the rough cleared
 the stock, instead of ramping from the top.
 
+On Offset rings and Waterline levels started **Outside**, a ring that the
+air beside the stock reaches is entered from the side: the tool goes down
+in the air beside the stock and leads in straight from the nearest stock
+edge, in place of a ramp or a helix. The lead is only used where it is
+proved clear against the whole stock outline and does not cross the
+level's own cut; else the ring keeps the entry above. The rings of these
+levels are posted as fitted arcs, not as many short lines.
+
 With **Entry positions (pre-drilled)** on, each level of the plain ladder
 plunges straight down a proved hole of a Drill ahead in the same setup;
 see [Pre-drilled entry](@/guide/operations/operations-2d.md#pre-drilled-entry).
@@ -301,8 +314,27 @@ it travels at the clearance height instead. Only the height of that link
 changes. A link that clears the model keeps the retract height. The
 descent to the next ring is checked from the height that the link uses.
 
-There is no stepdown: the levels drop by 2 x sqrt(tool radius x
-Cusp height), so the cusp under the ball stays within the Cusp height.
+With a ball-nose there is no stepdown: the levels drop by 2 x sqrt(tool
+radius x Cusp height), so the cusp under the ball stays within the Cusp
+height.
+
+**Flat end mill or bull-nose (Waterline only).** Pick the Waterline
+pattern and state a **Stepdown**. Every level from Top to Bottom is cut as
+whole loops around the part with straight moves, planned with the cutter's
+own shape, so shallow ground between levels keeps step marks. The tool
+rapids no lower than 1 mm over the top of the model and stock, and feeds
+down and up from there. The levels are planned on the imported mesh and
+checked against it, as the ball's are: a default STEP mesh can stand up to
+0.005 mm inside the true surface, so a path clear of the mesh can be up to
+that far into the CAD. Verify checks these cuts for gouges with the real
+cutter and measures the stock they leave. Step marks between levels show
+as a scallop note and do not hold the post, so a clean Waterline posts.
+Stock in a corner tighter than the cutter is named ("... mm left near move
+<n> where the flat or bull-nose cannot form the model") and holds the
+post: use a tool whose radius fits the corner. Every other pattern refuses these
+tools by name. Fill openings, ramped entries, straight gap
+links, a stated chord tolerance, area controls, picked faces, 'Do not
+touch' items and start or exit picks are refused by name for them too.
 
 ![CamCraft 3D parallel finishing passes flowing smoothly over a spherical dome with a ball-nose cutter](../../../images/guide/op-3d-finish-parallel.png)
 
@@ -334,7 +366,10 @@ The patterns, in the Pattern list's order:
   they become the straight raster.
 
 **Common refusals:** "3D Finish needs a ball-nose tool, '<tool>' is a
-..."; "3D finish tolerance ... mm reaches the scallop ceiling"; "no surface
+..."; "'<tool>' is a flat end mill: the Parallel pattern of 3D Finish cuts
+with a ball-nose - pick the Waterline pattern and state its stepdown, or
+use a ball-nose"; "3D Finish Waterline with the flat end mill '<tool>'
+steps down by a stated amount - set the stepdown"; "3D finish tolerance ... mm reaches the scallop ceiling"; "no surface
 reaches within one ball radius of the requested depths"; "... needs ...
 levels (cap ...): refine the spacing or the tolerance"; "raster needs ...
 lines at stepover ... (cap ...): widen the stepover or the tolerance";
