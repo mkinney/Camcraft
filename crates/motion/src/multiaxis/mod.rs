@@ -112,6 +112,7 @@ mod rotary_flow_unwrap;
 mod rotary_guided;
 mod rotary_guided_family;
 mod rotary_guided_fold;
+mod rotary_guided_link;
 mod rotary_guided_pass;
 mod rotary_guided_ridge;
 mod rotary_guided_twist;
@@ -142,6 +143,7 @@ pub use rotary::{rotary_contour, rotary_contour_radial, rotary_contour_stated, r
 pub use rotary_bar::{revolved_bar, revolved_bar_stated};
 pub use rotary_flow::{rotary_flow, RotaryFlowParams, RotaryLinkStyle};
 pub use rotary_guided::{rotary_guided, RotaryGuidedParams, ROTARY_GUIDED_MAX_PASSES};
+pub use rotary_guided_link::RotaryGuidedLinks;
 pub use rotary_flow_closure::{closure_notes, densify_sides};
 pub use rotary_flow_pair::side_turns;
 pub use rotary_offset::{rotary_offset, rotary_offset_developed, rotary_offset_in, rotary_offset_radial, rotary_offset_stated};
