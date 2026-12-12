@@ -1733,10 +1733,11 @@ function onProbeResult() {
     sizeVar.push(dev + axes.length + s);
     block(["#" + sizeVar[s] + "=[[#" + (probeBase + 3 * z.High + zi) + "-#" + (probeBase + 3 * z.Low + zi) + "]-" + fu(z.Span) + "]"]);
   }
+  function sizeReport(r) {
+    block(["(DEBUG, PROBE " + sizes[r].Axis + " DIA ERROR #" + sizeVar[r] + (inch ? " IN" : " MM") + ")"]);
+  }
   function sizeReports() {
-    for (var r = 0; r < sizes.length; r++) {
-      block(["(DEBUG, PROBE " + sizes[r].Axis + " DIA ERROR #" + sizeVar[r] + (inch ? " IN" : " MM") + ")"]);
-    }
+    for (var r = 0; r < sizes.length; r++) sizeReport(r);
   }
   if (setOffset) {
     // #2683: the write is exact (target = active offset + deviation) only
@@ -1781,11 +1782,13 @@ function onProbeResult() {
     block(words);
     block([t, "endif"]);
   } else {
-    if (sizes.length > 0) {
-      // #4521: the preview interpreter has no trips, so its report is not shown.
+    for (var r = 0; r < sizes.length; r++) {
+      // #4521: the preview interpreter has no trips, so its report is not
+      // shown. #6142: each measure-only DEBUG line has its own task test,
+      // as the deviation lines above.
       var m = nextO();
       block([m, "if", "[#<_task> EQ 1]"]);
-      sizeReports();
+      sizeReport(r);
       block([m, "endif"]);
     }
     block(["(MSG, CHECK PROBE RESULT #" + dev + "..)"]);
