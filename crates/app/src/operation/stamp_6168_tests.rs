@@ -84,6 +84,7 @@ fn face() -> OpParams {
         blend_radius: None,
         tilt: None,
         stepover: 4.0,
+        floor_stock: 0.0,
         clearance_z: Height::fixed(40.0),
         cut_z: Height::fixed(21.0),
         top_z: None,
