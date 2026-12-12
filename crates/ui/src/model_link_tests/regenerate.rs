@@ -7,7 +7,8 @@
 //! failing op keeps its path and Stale tag and is named; a change during a
 //! running batch is imported after it; an update that lands under a
 //! running generation regenerates when it ends, unless the update was
-//! undone or the preference turned off; a linked STEP and `.sc` file end
+//! undone or the preference turned off; Cancel and a new document take
+//! the mark and a waiting regeneration away; a linked STEP and `.sc` file end
 //! Current; nothing is posted or saved.
 //! Provenance: our own tests over our own fixtures (`testdata/models`).
 
@@ -77,7 +78,7 @@ fn on_the_change_regenerates_as_a_second_undo_step() {
     assert_eq!(status(&state), OpStatus::Ok, "{}", state.status);
     assert_eq!(
         state.status,
-        "part: its file changed - imported again, regenerating 1 operation(s) - regenerated 1 operation(s)"
+        "part: its file changed - imported again, regenerating its Stale operations - regenerated 1 operation(s)"
     );
     assert_ne!(toolpath(&state, "Face1"), old, "a new path");
     assert!(std::fs::read_dir(&dir.0).expect("dir").count() == 1, "nothing posted or saved beside the part");
@@ -127,7 +128,7 @@ fn a_failing_op_keeps_its_path_and_stale_tag_and_is_named() {
     assert_eq!(status(&state), OpStatus::Stale, "{}", state.status);
     assert_eq!(toolpath(&state, "Face1"), old, "its old path");
     assert!(
-        state.status.starts_with("part: its file changed - imported again, regenerating 1 operation(s) - nothing regenerated - Face1: "),
+        state.status.starts_with("part: its file changed - imported again, regenerating its Stale operations - nothing regenerated - Face1: "),
         "{}",
         state.status
     );
@@ -258,6 +259,73 @@ fn an_undo_of_the_update_drops_a_waiting_regeneration() {
 fn turning_the_preference_off_drops_a_waiting_regeneration() {
     let state = update_under_a_generation(false);
     assert_eq!(status(&state), OpStatus::Stale, "{}", state.status);
+}
+
+/// A queued link import that is cancelled is not the link's any more: a
+/// manual import of the same file after it does not regenerate.
+#[test]
+fn a_cancelled_link_import_leaves_a_later_manual_import_alone() {
+    let dir = Dir::new("regen-cancel");
+    let mut state = on(&dir.part());
+    let mut at = Instant::now() + INTERVAL;
+    dir.write(16.0, 10.0, 5.0);
+    tick(&mut state, &mut at, 2);
+    at += Duration::from_secs(2);
+    check(&mut state, at);
+    assert_eq!(state.pending.len(), 1, "the link import is queued: {}", state.status);
+    // The import starts (its result held by the test), then Cancel.
+    state.pending.clear();
+    let (_tx, rx) = std::sync::mpsc::channel();
+    let (_stop, ended) = state.import_with_for_test(dir.part(), rx);
+    state.cancel_import();
+    ended.store(true, std::sync::atomic::Ordering::Release);
+    state.run(CommandKind::ImportFile(dir.part()));
+    state.settle();
+    assert_eq!(rev(&state), 2, "the manual import lands: {}", state.status);
+    assert_eq!(status(&state), OpStatus::Stale, "and nothing regenerates: {}", state.status);
+}
+
+/// A regeneration that waits under a running generation goes with its
+/// document: a new document whose model "part" stands at the same revision,
+/// with a Stale operation, is not regenerated.
+#[test]
+fn a_waiting_regeneration_goes_with_its_document() {
+    use camcraft_app::commands::{ImportModel, UpdateModel};
+    use camcraft_app::geometry::{Point3, cube};
+    let dir = Dir::new("regen-new-doc");
+    let mut state = on(&dir.part());
+    let mut at = Instant::now() + INTERVAL;
+    dir.write(10.0, 10.0, 8.0);
+    tick(&mut state, &mut at, 2);
+    at += Duration::from_secs(2);
+    check(&mut state, at);
+    let (tx, rx) = std::sync::mpsc::channel();
+    state.gen_jobs.run_with("Face1", rx);
+    while rev(&state) < 2 {
+        state.drain_actions();
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(status(&state), OpStatus::Stale, "the regeneration waits");
+    state.discard_confirmed = true;
+    state.run(CommandKind::NewDocument);
+    assert!(model::find_by_name(&state.world, "part").is_none(), "a new document: {}", state.status);
+    // The new document, built without a frame between: "part" at revision
+    // 2 (an import and an update) with a Stale Face1.
+    let w = &state.world;
+    state.history.execute(w, ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))));
+    let stock = SetStock::new(w, StockShape::Box { dx: 40.0, dy: 40.0, dz: 20.0 }, Location::default()).expect("stock");
+    state.history.execute(w, stock);
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
+    state.history.execute(w, AddTool::new(w, TOOL, tool).expect("add tool"));
+    let op = CreateOperation::new(w, "Face1", TOOL, SrcRef::Entity("part".into()), face()).expect("Face1");
+    state.history.execute(w, op);
+    state.history.execute(w, GenerateOperation::new(w, "Face1").expect("generate"));
+    state.history.execute(w, UpdateModel::new(w, "part", cube(Point3::ZERO, Point3::new(16.0, 10.0, 5.0))).expect("update"));
+    assert_eq!((rev(&state), status(&state)), (2, OpStatus::Stale));
+    drop(tx);
+    state.settle();
+    state.settle();
+    assert_eq!(status(&state), OpStatus::Stale, "not regenerated in the new document: {}", state.status);
 }
 
 fn testdata(name: &str) -> PathBuf {

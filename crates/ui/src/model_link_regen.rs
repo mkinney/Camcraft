@@ -81,11 +81,11 @@ pub(super) fn start_due(state: &mut State) {
         return;
     }
     let Some(due) = state.link_watch.due.take() else { return };
-    let n = stale_ops(&state.world).iter().filter(|n| !due.spared.contains(n)).count();
-    if n == 0 {
+    if stale_ops(&state.world).iter().all(|n| due.spared.contains(n)) {
         return;
     }
-    let lead = format!("{}: its file changed - imported again, regenerating {n} operation(s)", due.name);
+    // No count here: a round can add an op. The result says how many.
+    let lead = format!("{}: its file changed - imported again, regenerating its Stale operations", due.name);
     *state.status = lead.clone();
     state.regenerate_sparing(due.spared);
     if !state.gen_jobs.busy() {

@@ -22,6 +22,10 @@ use solidcraft_ui_kit::prefs_window;
 use super::{CommandKind, ErrorScope, State};
 use camcraft_app::prefs;
 
+#[path = "state_settings_follow.rs"]
+mod follow;
+use follow::follow;
+
 /// Every setting that a page of the Settings window changes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SettingValues {
@@ -391,19 +395,4 @@ impl prefs_window::Host for State {
         // A refused write is already named in the Issues card.
         let _ = self.write_held_prefs(false);
     }
-}
-
-/// Move each setting of `base` that changed between `seen` and `now`.
-fn follow(base: &mut SettingValues, seen: &SettingValues, now: &SettingValues) {
-    macro_rules! moved {
-        ($($field:ident),*) => {$(
-            if now.$field != seen.$field {
-                base.$field.clone_from(&now.$field);
-            }
-        )*};
-    }
-    moved!(
-        theme, color_vision, ui_scale, line_width, antialias, ground_shadow, ambient_occlusion, show_gizmo_names,
-        import_tool_holders, ai_offline_only, check_for_updates, regenerate_linked, viewport_toolbar, cadmpeg
-    );
 }

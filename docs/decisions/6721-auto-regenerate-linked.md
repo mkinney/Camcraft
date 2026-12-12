@@ -40,8 +40,23 @@
     before it starts drops it, and the operations stay Stale for the user,
     as with the preference off. Turning the preference off also drops it.
   - The status line says "<model>: its file changed - imported again,
-    regenerating N operation(s)", then the result of the batch (regenerated,
-    and skipped by name).
+    regenerating its Stale operations", then the result of the batch
+    (regenerated N, and skipped by name). The lead gives no count: a round
+    can add an operation, so only the result counts.
+  - Cancel of the import, an import worker that stops without a result,
+    and a new or opened document clear both the import mark and a waiting
+    regeneration. The revision compare alone is not identity: a model of
+    the same name and revision in another document must not match.
+  - Known limits, kept on purpose:
+    - A linked STEP file that states no length unit asks for one at the
+      re-import. That import is then the user's, after the answer, and it
+      does not regenerate.
+    - The spared list is taken as the update lands. An operation that the
+      user edits while the regeneration waits for a running generation is
+      not in it, and is regenerated too.
+    - A spared operation is left Stale. An operation after it whose program
+      ahead reads it is regenerated against its old path, as a manual
+      Generate of that operation would be.
   - Nothing is posted or saved. The MCP and the CLI do not change: the
     preference belongs to the window, and an agent already has
     `regenerate_all`.
