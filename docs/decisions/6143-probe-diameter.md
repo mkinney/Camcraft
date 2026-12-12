@@ -21,8 +21,9 @@ block. The other probing posts do not write it yet: #6669 lists them.
 - The size is read from the touches, as `Expected` of each axis already
   is. `posting.rs` and `ProbeResult` stay the same, and a stream that has
   no `SIZE` word parses as before.
-- `#192`/`#193` follow the existing `#190..` block, so the measure-only
-  stop text `(MSG, CHECK PROBE RESULT #190..)` still covers them.
+- `#192`/`#193` follow the existing `#190..` block. The measure-only stop
+  text is `(MSG, CHECK PROBE RESULT IN THE DEBUG LINES)` (#6141), and the
+  size lines are `DEBUG` lines before that stop, so it covers them.
 - On a machine with an inverted axis, `post::invert` mirrors the trips.
   It swaps `Low` and `High` of a size on that axis, so `High` stays the
   plus-side trip and the span stays positive. (No post reads `Sizes` and
