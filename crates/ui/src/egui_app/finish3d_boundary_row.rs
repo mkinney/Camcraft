@@ -1,7 +1,7 @@
-//! The 3D Finish boundary pass rows (#5591): the on/off box and the
-//! pass's own feed, on the Feeds tab beside the operation's feeds. They
-//! edit the page draft; Apply sends the undoable `EditOperationParams`.
-//! Split out of `mill3d_page.rs` (the 400-line law).
+//! The 3D Finish Feeds tab (#5591): the operation's feeds and climb
+//! box, then the boundary pass rows (the on/off box and the pass's own
+//! feed). They edit the page draft; Apply sends the undoable
+//! `EditOperationParams`. Split out of `mill3d_page.rs` (the 400-line law).
 //!
 //! Provenance: our own page code over the operation parameter model; no
 //! vendor material consulted.
@@ -20,8 +20,24 @@ const BOUNDARY_PASS_HINT: &str = "one pass around the edge of the raster before 
 pub(crate) const BOUNDARY_PASS_PARALLEL_ONLY: &str =
     "The boundary pass runs on the Parallel pattern only: with this pattern the operation is refused";
 
+/// The Feeds tab of one 3D Finish draft: the feed, the plunge feed and
+/// the climb box, then the boundary pass rows.
+pub(super) fn feeds_tab(
+    ui: &mut Ui,
+    u: Unit,
+    pattern: FinishPattern,
+    (feed, plunge_feed, climb): (&mut f64, &mut f64, &mut bool),
+    boundary_pass: &mut bool,
+    boundary_feed: &mut Option<f64>,
+) {
+    prop_row(ui, "Feed", |ui| num_feed(ui, u, feed));
+    prop_row(ui, "Plunge feed", |ui| num_feed(ui, u, plunge_feed));
+    check_row(ui, "Climb milling", climb);
+    rows(ui, u, pattern, boundary_pass, boundary_feed, *feed);
+}
+
 /// The boundary pass rows for one 3D Finish draft.
-pub(super) fn rows(
+fn rows(
     ui: &mut Ui,
     u: Unit,
     pattern: FinishPattern,

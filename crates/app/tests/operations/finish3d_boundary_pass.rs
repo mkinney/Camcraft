@@ -15,10 +15,6 @@
 //! Provenance: our own regression of the maintainer's request; analytic
 //! block and tower fixtures; no vendor material consulted.
 
-mod common;
-#[allow(dead_code)] // the shared support module; this file uses its plate, not each helper
-mod do_not_touch_support;
-
 use camcraft_app::cl::{Move, MoveKind, Toolpath};
 use camcraft_app::commands::{AddTool, CreateOperation, History, ImportModel, SetStock};
 use camcraft_app::finishing3d::FinishPattern;
@@ -28,7 +24,7 @@ use camcraft_app::schema::{Location, Operation};
 use camcraft_app::stock::StockShape;
 use camcraft_app::verify::Warning;
 use camcraft_app::{model, project, tools, world};
-use do_not_touch_support::setup_plate_and_tower;
+use super::do_not_touch_support::setup_plate_and_tower;
 use flecs_ecs::prelude::World;
 use serde_json::{Value, json};
 

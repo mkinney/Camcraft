@@ -1,6 +1,6 @@
 ## #5591 - 3D Finish boundary pass (first slice: the pass and its feed)
 
-Decided unattended by the issue worker `gh-2219838.tank-fresh` (account
+Decided unattended by the issue worker (account
 `mkinney`), 2026-12-12.
 
 **1. Where the pass runs: around the rectangle that the raster's cut samples span.**

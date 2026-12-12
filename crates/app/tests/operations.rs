@@ -52,6 +52,12 @@ mod slot_round_floor;
 // #1531: 3D Finish Waterline with a flat end mill or bull-nose.
 #[path = "operations/shaped_waterline.rs"]
 mod shaped_waterline;
+// #5591: the 3D Finish boundary pass, on the shared Do-not-touch plate.
+#[path = "operations/finish3d_boundary_pass.rs"]
+mod finish3d_boundary_pass;
+#[allow(dead_code)] // the shared support module; the boundary pass uses its plate, not each helper
+#[path = "do_not_touch_support/mod.rs"]
+mod do_not_touch_support;
 #[path = "operations/thread_bore_mouth.rs"]
 mod thread_bore_mouth;
 #[path = "operations/rotary_flow_exit.rs"]
