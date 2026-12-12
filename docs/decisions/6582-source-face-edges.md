@@ -43,19 +43,35 @@ rule: `feature_graph`, `feature_graph_cached`, `feature_graph_shared`,
 `PickBody::new` and `feature_edges_of` (tests and callers without an entity),
 and the wire of stock, fills, the machined stock and the tool.
 
-**Known limit, left to the chain rule.** On a fillet whose tessellation ends
-in fans (the sloped fillet of `filleted_block` at X +20), the fan's own
-seams meet the tangent boundary at the apex inside one smooth band, and
-`feature::chains`' band rule (150 degrees) joins them into one chain. The
-boundary edges are feature edges (drawn, pickable as edges), but a Chain pick
-on them gives a chain that is not a feature chain, which `check_pickable`
-refuses as it refuses any such chain today. The plain fillet at X -20 gives
-clean tangent chains. Fixing that is a change of the chain law (the chain
-ids that documents store), not of this rule: not done here.
+**An edge pick falls back to the next narrower unit that is all feature
+edges (review of #6725).** On a fillet whose tessellation ends in fans (the
+sloped fillet of `filleted_block` at X +20), the fan's own seams meet the
+tangent boundary at the apex inside one smooth band. The band rule of
+`feature::chains` joins them into the boundary's tangent chain, and on one
+seam even its run. A pick there would store a chain that runs along the
+mesh's triangles, which `check_pickable` refuses but the viewport click did
+not check, so a Contour could follow seams inside the fillet. Now
+`feature_sel::edge_selection` stores the unit asked for when it is a feature
+chain (`is_feature_chain`), else the next narrower one that is: Chain, then
+Run, then the single Segment. The hover highlight reads the same function,
+so it shows what is stored.
+- Why: the chain law (`feature::chains`, its ids) is not changed. A unit that
+  was already a feature chain keeps its id, so no stored pick moves (pinned:
+  every feature edge, every unit, with and without a record). Only picks that
+  `check_pickable` would refuse change, and they become ones it accepts.
+- Dropped: changing the band rule to stop at a source-face boundary (it
+  would move chain ids that documents store); refusing the pick (the user
+  sees an edge and cannot take it).
 
-**Not done:** a boundary between two coplanar source faces (a Split Face of
-a flat) is drawn by the wire but is not a topology edge, so it is not
-pickable. The B-rep table is not saved in the project file yet (#6594 S1b),
+**Coplanar source faces meet on no edge.** The wire and the pick graph skip
+the source-face split where the two facets are coplanar (unit normals
+within `geometry::feature::SOURCE_SPLIT_MAX_COS`, 1 - 1e-9). The topology
+has no edge between two coplanar facets, so the wire would otherwise draw a
+line (a Split Face of a flat) that no click can land on. Both sides use the
+float normal test, so the pose of the part does not change the answer.
+
+**Not done:** a boundary between two coplanar source faces is neither drawn
+nor pickable (above). The B-rep table is not saved in the project file yet (#6594 S1b),
 so a reopened STEP project shows today's edges until it is imported again.
 Exact centres and edge rides stay with #6594's later slices.
 

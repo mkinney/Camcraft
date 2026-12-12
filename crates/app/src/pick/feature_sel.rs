@@ -41,12 +41,19 @@ pub fn graph_of(world: &World, entity: &str) -> Option<Arc<FeatureGraph>> {
     Some(feature_graph_shared_in(&tris, super::source_partition(world, &e).as_ref()))
 }
 
+/// The chain an edge pick stores: the unit asked for when it runs along
+/// feature edges only, else the next narrower unit that does (#6582: a
+/// tangent source seam whose topology chain or run wanders on into the
+/// facet seams of a fan) - Chain, then Run, then the one Segment. A unit
+/// that is already a feature chain keeps its id, so no stored pick moves.
 fn edge_selection(g: &FeatureGraph, edge: u32, unit: EdgeUnit) -> Option<FeatureSel> {
     let has = |c: &&Chain| c.edges.contains(&edge);
+    let clean = |cs: &[Chain]| cs.iter().find(has).filter(|c| is_feature_chain(g, c)).map(|c| c.id);
+    let segment = || feature::singleton_chain_id(&g.features, edge);
     let id = match unit {
-        EdgeUnit::Segment => feature::singleton_chain_id(&g.features, edge)?,
-        EdgeUnit::Run => g.runs().iter().find(has)?.id,
-        EdgeUnit::Chain => g.chains().iter().find(has)?.id,
+        EdgeUnit::Segment => segment()?,
+        EdgeUnit::Run => clean(g.runs()).or_else(segment)?,
+        EdgeUnit::Chain => clean(g.chains()).or_else(|| clean(g.runs())).or_else(segment)?,
     };
     Some(FeatureSel::Chain(id))
 }

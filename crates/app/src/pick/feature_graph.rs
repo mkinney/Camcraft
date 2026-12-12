@@ -237,15 +237,17 @@ fn is_feature_edge(f: &Features, tris: &[Triangle], part: Option<&SourcePartitio
             if root(t0) != root(t1) {
                 return true; // two welded faces meet here
             }
-            if part.is_some_and(|p| p.splits(t0 as usize, t1 as usize)) {
-                return true; // two source faces meet here, tangent or not (#6582)
-            }
-            // One welded face: a crease only if it really bends.
             let (Some(a), Some(b)) = (tris.get(t0 as usize), tris.get(t1 as usize)) else {
                 return false;
             };
-            cos_between(facet_normal(a), facet_normal(b))
-                .is_some_and(|c| c < CREASE_DEG.to_radians().cos())
+            let Some(c) = cos_between(facet_normal(a), facet_normal(b)) else { return false };
+            // Two source faces meet here, tangent or not - unless coplanar,
+            // as the wire draws it (#6582).
+            if c < feature::SOURCE_SPLIT_MAX_COS && part.is_some_and(|p| p.splits(t0 as usize, t1 as usize)) {
+                return true;
+            }
+            // One welded face: a crease only if it really bends.
+            c < CREASE_DEG.to_radians().cos()
         }
     }
 }

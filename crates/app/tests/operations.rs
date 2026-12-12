@@ -80,6 +80,8 @@ mod fillet_top_face;
 // #6582: a tangent edge between two source faces of an import is a pickable feature edge.
 #[path = "operations/source_face_edges.rs"]
 mod source_face_edges;
+#[path = "operations/source_face_picks.rs"]
+mod source_face_picks;
 // #5617: 3D Finish envelope hidden-rest check against the setup stock solid.
 #[path = "operations/finish_hidden_rest.rs"]
 mod finish_hidden_rest;

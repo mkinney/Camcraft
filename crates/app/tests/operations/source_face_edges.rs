@@ -40,19 +40,19 @@ fn testdata(name: &str) -> PathBuf {
 }
 
 /// A world holding `import` as "part".
-fn world_with(import: ImportModel) -> (World, History) {
+pub(super) fn world_with(import: ImportModel) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, import.renamed("part"));
     (world, h)
 }
 
-fn import(file: &str) -> ImportModel {
+pub(super) fn import(file: &str) -> ImportModel {
     ImportModel::new(&testdata(file)).unwrap_or_else(|e| panic!("{file} imports: {e:?}"))
 }
 
 /// The source face of each facet of "part", from the record its import landed.
-fn source_of(world: &World) -> Option<Vec<u32>> {
+pub(super) fn source_of(world: &World) -> Option<Vec<u32>> {
     let e = model::find_by_name(world, "part")?;
     let n = model::facets_of(world, &e)?.len();
     let face = |i: usize| -> Option<u32> {
@@ -63,11 +63,11 @@ fn source_of(world: &World) -> Option<Vec<u32>> {
     (0..n).map(face).collect()
 }
 
-fn graph(world: &World) -> Arc<FeatureGraph> {
+pub(super) fn graph(world: &World) -> Arc<FeatureGraph> {
     pick::graph_of(world, "part").expect("the part's graph")
 }
 
-fn unit_normal(t: &Triangle) -> [f64; 3] {
+pub(super) fn unit_normal(t: &Triangle) -> [f64; 3] {
     let n = (t.b - t.a).cross(t.c - t.a);
     let m = n.dot(n).sqrt();
     [n.x / m, n.y / m, n.z / m]
@@ -93,7 +93,7 @@ fn tangent_seams(g: &FeatureGraph, tris: &[Triangle], faces: &[u32]) -> Vec<u32>
         .collect()
 }
 
-fn facets(world: &World) -> Arc<[Triangle]> {
+pub(super) fn facets(world: &World) -> Arc<[Triangle]> {
     let e = model::find_by_name(world, "part").expect("part");
     model::facets_of(world, &e).expect("facets")
 }
@@ -125,7 +125,7 @@ fn click_edge(world: &World, edge: u32) -> (pick::FeaturePick, Option<FeatureSel
 }
 
 /// The tangent seams of the imported part, checked to exist.
-fn seams_of(world: &World) -> Vec<u32> {
+pub(super) fn seams_of(world: &World) -> Vec<u32> {
     let faces = source_of(world).expect("the import landed its face record");
     let seams = tangent_seams(&graph(world), &facets(world), &faces);
     assert!(!seams.is_empty(), "the fillet meets its walls tangent: some source boundary bends under 40 degrees");
@@ -212,13 +212,14 @@ fn the_same_facets_with_no_record_have_no_tangent_edge() {
 
 /// A closed cylinder (r 10, h 20, 48 chords) with its source faces: the
 /// wall is face 0 (or faces 0 and 3, split in two halves by angle), the
-/// caps faces 1 and 2.
-fn cylinder_with(split_wall: bool) -> ImportModel {
+/// caps faces 1 and 2 (or the top cap faces 1 and 4, split in two coplanar
+/// halves).
+pub(super) fn cylinder_with(split_wall: bool, split_cap: bool) -> ImportModel {
     let mesh: Mesh = cylinder(20.0, 20.0, 48);
     let face = |t: &Triangle| -> u32 {
         let n = unit_normal(t);
         if n[2] > 0.5 {
-            return 1;
+            return if split_cap && t.a.y + t.b.y + t.c.y < 0.0 { 4 } else { 1 };
         }
         if n[2] < -0.5 {
             return 2;
@@ -226,7 +227,7 @@ fn cylinder_with(split_wall: bool) -> ImportModel {
         if split_wall && t.a.y + t.b.y + t.c.y < 0.0 { 3 } else { 0 }
     };
     let tri_face: Vec<u32> = mesh.facets.iter().map(face).collect();
-    let names = (0..4).map(|f| FaceName { name: format!("F{f}"), verified: true, former: None }).collect();
+    let names = (0..5).map(|f| FaceName { name: format!("F{f}"), verified: true, former: None }).collect();
     let record = SourceFaces::from_tri_face(&tri_face, names).expect("every face is named");
     let mut cmd = ImportModel::from_mesh("part", mesh);
     cmd.source_faces = Some(Arc::new(record));
@@ -237,10 +238,10 @@ fn cylinder_with(split_wall: bool) -> ImportModel {
 /// rims; split in two source faces, its two seam lines join them.
 #[test]
 fn a_cylinder_wall_of_one_source_face_shows_only_its_rims() {
-    let (world, _h) = world_with(cylinder_with(false));
+    let (world, _h) = world_with(cylinder_with(false, false));
     assert!(source_of(&world).is_some(), "the record landed");
     assert_eq!(graph(&world).edges.len(), 96, "two 48-chord rims, no wall seam");
-    let (split, _h2) = world_with(cylinder_with(true));
+    let (split, _h2) = world_with(cylinder_with(true, false));
     let g = graph(&split);
     let added = g.edges.len() - 96;
     assert!(added >= 2, "the two source seams of a split wall are edges, got {added} more");
@@ -335,7 +336,7 @@ fn contour_params(lo: f64, hi: f64) -> OpParams {
 /// no partition.
 #[test]
 fn the_same_facets_with_and_without_a_record_never_share_a_graph() {
-    let cmd = cylinder_with(true);
+    let cmd = cylinder_with(true, false);
     let tris: Arc<[Triangle]> = Arc::clone(&cmd.mesh.facets);
     let part = SourcePartition::of_names(cmd.source_faces.clone().expect("record"));
     let with = pick::feature_graph_shared_in(&tris, Some(&part));
@@ -349,4 +350,8 @@ fn the_same_facets_with_and_without_a_record_never_share_a_graph() {
     assert_eq!(pick::feature_graph_cached_in(&copy, Some(&part)).edges.len(), with.edges.len());
     let short = SourcePartition::of_tri_face(&[0, 1]);
     assert_eq!(pick::feature_graph_cached_in(&copy, Some(&short)).edges.len(), 96, "a record of other facets");
+    // Two different records on one facet allocation never share a graph.
+    let one_face = SourcePartition::of_tri_face(&vec![0; tris.len()]);
+    assert_eq!(pick::feature_graph_shared_in(&tris, Some(&one_face)).edges.len(), 96, "one source face: no seam");
+    assert!(Arc::ptr_eq(&with, &pick::feature_graph_shared_in(&tris, Some(&part))), "the first record's graph stays");
 }
