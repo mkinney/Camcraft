@@ -177,6 +177,15 @@ fn head(cs: &[Contour], order: &[usize], gaps: &[Vec<Gap>], pierces: usize, p: &
     if p.lead_in == 0.0 {
         out.push(format!("{}: zero lead-in can place a pierce on the kerf ring at the part edge", p.voice.short));
     }
+    if p.leads.edge_start {
+        // #5107: said, so no reader takes the edge start for a cut
+        // without a pierce dwell.
+        out.push(format!(
+            "{}: the edge start has no record in the cut data - the post still writes its pierce dwell{} at each start off the plate",
+            p.voice.short,
+            if p.voice == Voice::WATERJET { " (and its valve and abrasive start)" } else { "" }
+        ));
+    }
     if !p.leads.order.is_empty() {
         // #5107: the head line's order is the manual one, judged safe.
         out.push(format!(

@@ -142,7 +142,7 @@ pub(super) fn tabbed(seat: &Seat<'_>, stretches: &[Vec<Point2>], notes: &mut Vec
     }
     if plate.is_some() {
         notes.push(format!(
-            "{}: {label} (tabbed) starts each of its {} stretch(es) off the plate edge - a straight lead-in from the edge, with no pierce through the plate",
+            "{}: {label} (tabbed) starts each of its {} stretch(es) off the plate edge - a straight lead-in from the edge, with no pierce on the plate",
             p.voice.short,
             out.len()
         ));

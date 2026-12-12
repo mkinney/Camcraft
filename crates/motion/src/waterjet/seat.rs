@@ -180,12 +180,12 @@ impl Seat<'_> {
         };
         notes.push(if dist(pierce, s) <= 1e-9 {
             format!(
-                "{}: {label} starts off the plate edge at X{:.3} Y{:.3}, where its cut stands off the plate - no lead-in and no pierce through the plate",
+                "{}: {label} starts off the plate edge at X{:.3} Y{:.3}, where its cut stands off the plate - no lead-in and no pierce on the plate",
                 p.voice.short, s.x, s.y
             )
         } else {
             format!(
-                "{}: {label} starts off the plate edge at X{:.3} Y{:.3} - a straight lead-in of {:.3} mm onto the contour, with no pierce through the plate",
+                "{}: {label} starts off the plate edge at X{:.3} Y{:.3} - a straight lead-in of {:.3} mm onto the contour, with no pierce on the plate",
                 p.voice.short,
                 pierce.x,
                 pierce.y,

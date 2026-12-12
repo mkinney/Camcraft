@@ -241,6 +241,10 @@ fn an_edge_start_leads_in_from_off_the_plate_and_is_refused_by_name_where_it_can
     assert!(!arc && !plate.contains(pierce), "the pierce {pierce:?} stands off the plate");
     assert!((pierce.x + 10.5).abs() < 1e-6 && (s.x + 0.5).abs() < 1e-6 && (pierce.y - s.y).abs() < 1e-6, "{pierce:?} -> {s:?}");
     assert!(noted(&path, "starts off the plate edge") && noted(&path, "10.000 mm"), "{:?}", path.notes);
+    assert!(noted(&path, "with no pierce on the plate"), "{:?}", path.notes);
+    let dwell = "waterjet: the edge start has no record in the cut data - the post still writes its pierce dwell (and its valve and abrasive start) at each start off the plate";
+    assert!(noted(&path, dwell), "{:?}", path.notes);
+    assert!(!noted(&cut(&loops, &part, LeadPlan::default()).unwrap(), "the edge start has no record"));
     // No plate outline: refused, never a guessed edge.
     let why = refusal(waterjet_profile(&loops, &[], &part, &edge()));
     assert!(why.contains("contour C0: an edge start needs the outline of the plate"), "{why}");
@@ -382,4 +386,6 @@ fn the_laser_reads_the_plan_in_its_own_voice() {
     assert!(why.contains("laser profile: contour C0: an edge start needs the outline of the plate"), "{why}");
     let path = laser_profile_on_plate(&slab, &[], &slab_part, &edge, Some(&sheet())).unwrap();
     assert!(noted(&path, "laser: contour C0 starts off the plate edge"), "{:?}", path.notes);
+    let dwell = "laser: the edge start has no record in the cut data - the post still writes its pierce dwell at each start off the plate";
+    assert!(noted(&path, dwell), "{:?}", path.notes);
 }
