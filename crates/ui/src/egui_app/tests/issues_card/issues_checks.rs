@@ -127,6 +127,8 @@ fn a_gouge_only_the_stock_sim_finds_is_a_failed_issue_before_post() {
     h.state_mut().state.doc_version += 1;
     let _ = rows_of(&h);
     assert_eq!(h.state().state.checks_cache.sim.runs(), runs + 1, "an edit reads the sim again");
+    // The pill draws the new counts on the next frames.
+    h.run_steps(3);
     open_card(&mut h);
     h.get_by_label("Show checks").click();
     h.run_steps(3);
