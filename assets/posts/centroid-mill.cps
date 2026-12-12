@@ -372,6 +372,7 @@ function startPreamble() {
     smoothNoted = true;
     writeComment("SMOOTHING " + (smoothMode ? smoothMode.toUpperCase() + " " : "") + flen(smoothTol) + (inch ? " IN" : " MM") + " (SET G64 PRESET AT CONTROL)");
   }
+  var probeStop = spindleWait && !(sRpm > 0);
   var needTool = toolWait && tNo > 0 && tNo !== loadedTool;
   if (needTool) {
     if (!firstSection) {
@@ -388,8 +389,11 @@ function startPreamble() {
     toolWait = false;
     zKnown = false;
     xyKnown = false;
-  } else if (seqMode === "op-start") {
-    block([wcsWord], true);
+  } else {
+    if (toolWait && tNo > 0) toolWait = false;
+    if (seqMode === "op-start") {
+      block([wcsWord], true);
+    }
   }
   firstSection = false;
   if (needTool || seqMode !== "op-start") {
@@ -404,8 +408,14 @@ function startPreamble() {
     block(["S" + Math.round(sRpm), mSpin]);
     spindleOn = true;
     spindleWait = false;
+  } else if (probeStop) {
+    // #574 / #6552: state spindle stopped before the first probe move,
+    // both after a tool change and on a same-tool probe continuation.
+    block(["M5"]);
+    spindleOn = false;
+    spindleWait = false;
   }
-  var wantCool = resolveCoolant();
+  var wantCool = probeStop ? "" : resolveCoolant();
   if (wantCool === null) return;
   if (wantCool && wantCool !== coolant) {
     block([wantCool]);
