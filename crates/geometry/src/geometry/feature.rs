@@ -109,6 +109,15 @@ pub struct FeatureEdge {
 /// [`EdgeKind::Degenerate`] instead of poisoning the weld map.
 #[must_use]
 pub fn feature_edges(pts: &[[f64; 3]]) -> Vec<FeatureEdge> {
+    feature_edges_split(pts, |_, _| false)
+}
+
+/// [`feature_edges`] of a soup whose facets came from known source faces
+/// (#6582): a seam that `split(t, u)` says joins two source faces is drawn
+/// as a [`EdgeKind::Crease`] even when it is smooth (a fillet tangent to
+/// its wall). `t` and `u` are the seam's two facets.
+#[must_use]
+pub fn feature_edges_split(pts: &[[f64; 3]], split: impl Fn(usize, usize) -> bool) -> Vec<FeatureEdge> {
     let tri_count = pts.len() / 3;
     if tri_count == 0 {
         return Vec::new();
@@ -164,7 +173,7 @@ pub fn feature_edges(pts: &[[f64; 3]]) -> Vec<FeatureEdge> {
                         c if c >= 3 => EdgeKind::NonManifold,
                         _ => match (unit_normal(&keys, pts, t), unit_normal(&keys, pts, side.other)) {
                             (Some(x), Some(y)) => {
-                                if x[0] * y[0] + x[1] * y[1] + x[2] * y[2] < cos_crease {
+                                if x[0] * y[0] + x[1] * y[1] + x[2] * y[2] < cos_crease || split(t, side.other) {
                                     EdgeKind::Crease
                                 } else {
                                     continue; // smooth seam

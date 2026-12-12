@@ -16,7 +16,7 @@ use crate::geometry::feature::{self, Chain};
 use crate::model;
 use crate::operation::{FeatureSel, GeoSel};
 
-use super::feature_graph::{FeatureGraph, feature_graph_shared};
+use super::feature_graph::{FeatureGraph, feature_graph_shared_in};
 use super::feature_pick::{FeaturePick, PickKinds, PickQuery, PickTarget, pick_bodies_of, pick_feature};
 
 /// What an edge pick selects.
@@ -31,13 +31,14 @@ pub enum EdgeUnit {
     Segment,
 }
 
-/// The feature graph of the named entity's mounted facets (shared cache:
-/// a pointer compare on a hit).
+/// The feature graph of the named entity's mounted facets, with their
+/// source faces when the import knows them (#6582; shared cache: a pointer
+/// compare on a hit).
 #[must_use]
 pub fn graph_of(world: &World, entity: &str) -> Option<Arc<FeatureGraph>> {
     let e = model::find_by_name(world, entity)?;
     let tris = model::facets_of(world, &e)?;
-    Some(feature_graph_shared(&tris))
+    Some(feature_graph_shared_in(&tris, super::source_partition(world, &e).as_ref()))
 }
 
 fn edge_selection(g: &FeatureGraph, edge: u32, unit: EdgeUnit) -> Option<FeatureSel> {
