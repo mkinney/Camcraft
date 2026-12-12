@@ -265,7 +265,7 @@ pub const SYNTHETIC_MARKER: &str = "synthetic program, posted for syntax conform
 #[allow(dead_code)]
 pub fn with_synthetic_marker(stem: &str, out: &str) -> String {
     match stem {
-        "sinumerik" | "heidenhain" => format!("; {SYNTHETIC_MARKER}\n{out}"),
+        "sinumerik" | "heidenhain" | "centroid-mill" | "centroid-lathe" => format!("; {SYNTHETIC_MARKER}\n{out}"),
         _ => format!("({SYNTHETIC_MARKER})\n{out}"),
     }
 }
