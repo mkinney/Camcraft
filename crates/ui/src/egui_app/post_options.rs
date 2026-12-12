@@ -37,7 +37,7 @@ pub(super) fn explain_switch(ui: &mut Ui, state: &mut State) {
 /// threading option.
 pub(super) fn pass_word(post: &PostRef) -> Option<&'static str> {
     match post {
-        PostRef::Named(n) if n == "Fanuc Lathe" => Some("G32"),
+        PostRef::Named(n) if n == "Fanuc Lathe" || n == "Haas Lathe" => Some("G32"),
         PostRef::Named(n) if n == "Tormach PathPilot Lathe" => Some("G33"),
         _ => None,
     }
