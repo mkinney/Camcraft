@@ -61,3 +61,14 @@ pub(super) fn cuts(base: &WaterjetParams) -> Vec<(&'static str, String)> {
     ];
     out.drain(..).map(|(name, r)| (name, format!("{r:?}"))).collect()
 }
+
+/// The `Debug` of one laser cut through `laser_profile` itself (its door,
+/// its power note) over the holed plate with an open run and two tabs.
+pub(super) fn laser_cut(base: &crate::laser::LaserParams) -> String {
+    let plate = vec![rect(0.0, 0.0, 100.0, 60.0), circle(30.0, 30.0, 15.0, 96), rect(70.0, 25.0, 80.0, 35.0)];
+    let part = Region::new(plate.clone()).unwrap();
+    let run = vec![vec![Point2::new(-20.0, 80.0), Point2::new(40.0, 80.0)]];
+    let tabs = JetTabs { count: 2, width: 3.0, at: vec![Point2::new(50.0, 0.0), Point2::new(50.0, 60.0)], ..JetTabs::default() };
+    let p = crate::laser::LaserParams { tabs: Some(tabs), ..base.clone() };
+    format!("{:?}", crate::laser::laser_profile(&plate, &run, &part, &p))
+}

@@ -6,7 +6,7 @@
 //!
 //! Provenance: our own tests over our own fixtures.
 
-use super::compat_fixtures::{cuts, fnv};
+use super::compat_fixtures::{cuts, fnv, laser_cut};
 use super::*;
 use crate::cl::{MoveKind, Toolpath};
 use crate::laser::{laser_profile, laser_profile_on_plate, LaserParams};
@@ -112,7 +112,7 @@ fn noted(path: &Toolpath, words: &str) -> bool {
 }
 
 /// The fingerprints of `compat_fixtures::cuts`, recorded on the code
-/// before #5107 (each earlier option, the default plan).
+/// before #5107 (main 2b473cab0; each earlier option, the default plan).
 const BEFORE: [(&str, u64); 16] = [
     ("arc", 0x6eab_542b_6632_16b9),
     ("straight", 0x5443_aa26_7a47_aaea),
@@ -145,6 +145,11 @@ fn the_default_plan_cuts_each_earlier_file_byte_for_byte() {
     assert!(has("tight hole", "is a tight hole") && has("tight hole straight", "is a tight hole"));
     assert!(has("arc tabs", "(tabbed) is led in and out straight") && has("auto tabs g41", "(tabbed) is led in and out straight"));
     assert!(has("long lead shortened", "shortened to") && has("finish", "(overcut)") && has("laser", "laser: "));
+    // The laser through `laser_profile` itself (its door and power note),
+    // recorded on the same code.
+    let laser = laser_cut(&beam(LeadPlan::default()));
+    assert!(laser.contains("requested power 80.0 %"), "{laser}");
+    assert_eq!(fnv(&laser), 0x3caf_f9ec_fba7_142e, "the laser cut changed under the default plan: {laser}");
 }
 
 #[test]

@@ -132,3 +132,18 @@ fn the_command_door_refuses_a_bad_plan_by_name_and_the_stamp_digests_the_plan() 
     };
     assert_ne!(stamp(LeadPlan::default()), stamp(plan()), "the stamp digests the plan");
 }
+
+/// The stamp of the default laser op over the plate in this document,
+/// recorded on the code before #5107 (main 2b473cab0). A default plan
+/// adds nothing to the stamp, so a project saved before the plan opens
+/// with its cached path current. Re-record only with a change that is
+/// meant to stale every laser path (a `GENERATOR_OUTPUT_VERSION` bump).
+const LASER_STAMP_BEFORE_5107: u64 = 8_373_752_915_885_574_039;
+
+#[test]
+fn a_default_plan_keeps_the_stamp_of_each_earlier_laser_op() {
+    let (world, _h) = laser_doc();
+    let p = OpParams::LaserProfile(laser_op());
+    let got = camcraft_app::operation::current_stamp(&world, HEAD, &SrcRef::Entity("plate".into()), &p, "Laser1", None).map(|g| g.0);
+    assert_eq!(got, Some(LASER_STAMP_BEFORE_5107));
+}

@@ -6,6 +6,8 @@
 //! generator takes a safe sequence and refuses an unsafe one by name;
 //! the project file keeps the plan, and a file with no plan keys opens
 //! with the default plan and its path current.
+//! Provenance: our own MCP tests over the holed plate of `mcp_waterjet.rs`;
+//! the rules they pin are cited in `crates/motion/src/sheet/lead_plan.rs`.
 
 use super::*;
 
@@ -108,7 +110,9 @@ fn waterjet_mcp_lead_plan_generates_orders_saves_and_reopens() {
     let mut c = jet_job(&dir);
     assert_eq!(generate(&mut c)["status"], json!("ok"));
     // A file saved with the default plan has no plan key, opens with the
-    // default plan, and its path stays current (the stamp did not move).
+    // default plan, and its path stays current. (That the default plan
+    // keeps the stamp of the code before #5107 is pinned in
+    // `waterjet_profile::a_default_lead_plan_keeps_the_stamp_of_each_earlier_waterjet_op`.)
     let plain = dir.join("plain.camproj");
     c.ok("save_project", json!({ "path": plain }));
     let text = std::fs::read_to_string(&plain).expect("saved");
