@@ -376,12 +376,11 @@ fn develop_about(
     // phantom air-cut bands where the slice sees no material.
     let pad = r + q.stock_to_leave;
     let rect = wrap_rect(s_lo - pad, s_hi + pad, v_lo, v_hi);
-    // Air levels (M13.8): a plane above the part's skin plus its
-    // leave meets no wrapped facet, so its target is the whole cover -
-    // and the cover is two laps, the seam copy included. One lap plus
-    // the seam pad each side clears every azimuth once (the eroded
-    // centres reach both pads, the tool edge one radius past them),
-    // so those planes sweep one lap; every plane that can meet the
+    // Air levels (M13.8): a plane above the part's skin plus its leave meets no
+    // wrapped facet, so its target is the whole cover - and the cover is two laps,
+    // the seam copy included. One lap plus the seam pad each side clears every
+    // azimuth once (the eroded centres reach both pads, the tool edge one radius
+    // past them), so those planes sweep one lap; every plane that can meet the
     // part keeps both, the seam copy closing its rings.
     let one_lap = wrap_rect(s_lo - pad, (s_lo + period + pad).min(s_hi + pad), v_lo, v_hi);
     let air_above = rho_max + q.stock_to_leave.max(0.0);
