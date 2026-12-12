@@ -112,6 +112,7 @@ impl OpParams {
                 fill_openings,
                 gap_link,
                 waterlines,
+                stepdown,
                 chord_tolerance, pass_start, picks: _, boundary_pass, boundary_feed,
             } => {
                 // v16: the pattern chooses a different kinematic (and
@@ -239,6 +240,12 @@ impl OpParams {
                         }
                         None => h.write_u8(0),
                     }
+                }
+                // #1531: only a stated stepdown digests, so every older
+                // op keeps its stamp.
+                if let Some(s) = stepdown {
+                    h.write_u8(0x53);
+                    w(h, *s);
                 }
             }
             // The deburr ride digests the one authored number, the
