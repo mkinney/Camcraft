@@ -61,7 +61,8 @@ from memory.
   also says to check the travels), and `agiecut-classic-2s.mch` (X and Y
   are not stated as axes; U and V name no source). A stroke there would be
   the full length, which differs from the travel max that the pinning test
-  holds; and the wire EDM check does not judge a span today.
+  holds; and the wire EDM check does not judge a span today. Later
+  decided in `5817-wire-edm-strokes.md`: these three files now state it.
 
 **Dropped.** Stating a stroke from the travel numbers of the files without
 a named source: the numbers may be typical values, and a stroke claims a
