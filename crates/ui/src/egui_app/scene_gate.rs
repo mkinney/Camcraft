@@ -133,7 +133,6 @@ pub(crate) fn identity(scene: &Scene) -> Identity {
         id.eat(p.classes.len() as u64);
         p.classes.iter().for_each(|f| id.eat(u64::from(f.to_bits())));
         // #6582: the source faces change the wire: held, never walked.
-        id.eat(u64::from(p.source.is_some()));
         if let Some(s) = &p.source {
             id.hold(Held::Source(s.clone()));
         }
@@ -219,8 +218,11 @@ impl Scene {
             for f in &p.classes {
                 eat(u64::from(f.to_bits()));
             }
-            // #6582: the source faces draw edges of their own.
-            eat(p.source.as_ref().map_or(0, |s| s.digest() | 1));
+            // #6582: the source faces draw edges of their own (a part with
+            // none digests as before).
+            if let Some(s) = &p.source {
+                eat(s.digest() | 1);
+            }
         }
         // #2834: the shade buffers are uploaded with the parts.
         self.shade.digest(&mut eat);
