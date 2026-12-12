@@ -51,9 +51,11 @@ The rules, one by one:
    edge, a tabbed stretch with none, and an open run that does not
    start off the plate (`sheet::start::open_edge_door`, moved out of
    `plasma::emit` with its words). The waterjet / laser path has no CL
-   record of the edge start (the torch's `PlasmaCut.edge_start`); the
-   notes say it. A post that dwells at each pierce dwells there off the
-   plate.
+   record of the edge start (the torch's `PlasmaCut.edge_start`), so the
+   posts still write their pierce dwell (the waterjet post also its valve
+   lag and abrasive start) at each start, off the plate. The notes say
+   "no pierce on the plate" and add one head line that says the post
+   still dwells there.
 4. **The tight-hole rule stays.** A hole whose leads find no room, even
    shortened, at its automatic start is still pierced at its centre (the
    jet's own rule, where the torch has its small-hole rule). A corner
