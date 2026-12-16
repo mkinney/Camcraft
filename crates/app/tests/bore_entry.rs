@@ -182,13 +182,19 @@ fn world_with_eighth_inch() -> World {
     world
 }
 
-/// The steepest feed descent (deg) of a path, and its axial feed descents.
+/// The steepest feed descent (deg) of a path, and its axial feed descents
+/// into material: under the lowest plane cut so far (the hole's top, Z20,
+/// before the first cut). A feed that stays over it is through air - the
+/// way down to a helix that keeps its typed pitch (#7374).
 fn steepest_and_axial(path: &Toolpath) -> (f64, usize) {
     let mut worst: f64 = 0.0;
     let mut axial = 0;
+    let mut cut: f64 = 20.0;
     for m in path.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
         let dz = m.from.z - m.to.z;
-        if dz <= 1e-9 {
+        let above = m.to.z >= cut - 1e-9;
+        cut = cut.min(m.to.z);
+        if dz <= 1e-9 || (above && m.arc.is_none() && m.from.x == m.to.x && m.from.y == m.to.y) {
             continue;
         }
         let xy = match m.arc {
