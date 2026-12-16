@@ -297,6 +297,35 @@ pub const MAX_HELIX_TURNS: f64 = 1024.0;
 #[must_use]
 pub fn helix_turns(span: f64, rh: f64, pitch: f64) -> Option<f64> {
     let per = if pitch > 0.0 { pitch } else { rh * 2.0 };
-    let t = (span / per).ceil().max(1.0);
+    // A span of whole pitches (as `typed_turns` plans) is that many turns,
+    // not one more for the last float bit.
+    let t = (span / per - 1e-9).ceil().max(1.0);
     (t.is_finite() && per.is_finite() && per > 0.0 && t <= MAX_HELIX_TURNS).then_some(t)
+}
+
+/// The start plane and the turns of a helix down to `z` that keeps its
+/// typed pitch (#7374): whole turns of exactly the pitch, counted up from
+/// the floor to the first plane over the top of the material `top` (at
+/// most one turn over it, never on it). That plane is at or under the
+/// descent plane `from` where the plunge height leaves room for it; else (a
+/// later level, no plunge height) the helix starts at `from` as before, its
+/// turns rounded up, so it is never steeper than typed. A helix from `from`
+/// that already keeps the pitch (a drop of whole pitches) stays as it was.
+/// `None` where [`helix_turns`] refuses the span.
+#[must_use]
+pub fn typed_turns(from: f64, top: f64, z: f64, rh: f64, pitch: f64) -> Option<(f64, f64)> {
+    let per = if pitch > 0.0 { pitch } else { rh * 2.0 };
+    let whole = ((from - z) / per).round();
+    if whole >= 1.0 && ((from - z) - whole * per).abs() <= 1e-6 {
+        return helix_turns(from - z, rh, pitch).map(|t| (from, t));
+    }
+    let span = top.min(from) - z;
+    if per.is_finite() && per > 0.0 && span.is_finite() && span > 0.0 {
+        let t = (span / per + 1e-6).floor() + 1.0;
+        let start = z + t * per;
+        if t <= MAX_HELIX_TURNS && start.is_finite() && start <= from + 1e-6 {
+            return Some((start.min(from), t));
+        }
+    }
+    helix_turns(from - z, rh, pitch).map(|t| (from, t))
 }

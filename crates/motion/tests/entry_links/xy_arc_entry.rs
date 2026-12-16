@@ -244,7 +244,10 @@ fn a_tool_that_is_not_centre_cutting_still_never_plunges_at_the_arc_start() {
     assert_eq!(check(&t, &r), Vec::new(), "{:?}", t.notes);
     let (arc, _) = level_firsts(&t)[0];
     assert!(arc.arc.is_some_and(|a| a.plane == ArcPlane::Xy), "{arc:?}");
-    // The first descent is a helix (the plunge stands down), not a plunge.
-    let first_down = t.moves.iter().find(|m| m.kind != MoveKind::Rapid && m.to.z < m.from.z).expect("a descent");
+    // The first descent into the material (under the top of the cut) is a
+    // helix (the plunge stands down), not a plunge. Over the top it may feed
+    // straight down through air to the helix start (#7374).
+    let first_down = t.moves.iter().find(|m| m.kind != MoveKind::Rapid && m.to.z < m.from.z && m.to.z < TOP - 1e-9);
+    let first_down = first_down.expect("a descent");
     assert!(first_down.arc.is_some(), "{first_down:?}\n{:?}", t.notes);
 }

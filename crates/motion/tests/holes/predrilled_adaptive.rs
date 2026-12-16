@@ -70,10 +70,15 @@ fn plunges_at(t: &Toolpath, xy: Point2) -> Vec<f64> {
 
 /// Every straight axial cutting descent, wherever it stands.
 fn plunges(t: &Toolpath) -> usize {
+    // Under the lowest plane cut so far (the top of the cut, Z0, before the
+    // first cut): a feed over it is through air - the way down to a helix
+    // that keeps its typed pitch (#7374) - not a plunge.
+    let cut = |i: usize| t.moves[..i].iter().filter(|q| q.kind != MoveKind::Rapid).map(|q| q.to.z).fold(0.0, f64::min);
     t.moves
         .iter()
-        .filter(|m| m.kind != MoveKind::Rapid && m.arc.is_none())
-        .filter(|m| m.from.x == m.to.x && m.from.y == m.to.y && m.to.z < m.from.z)
+        .enumerate()
+        .filter(|(_, m)| m.kind != MoveKind::Rapid && m.arc.is_none())
+        .filter(|(i, m)| m.from.x == m.to.x && m.from.y == m.to.y && m.to.z < m.from.z && m.to.z < cut(*i) - 1e-9)
         .count()
 }
 

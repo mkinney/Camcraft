@@ -17,7 +17,7 @@ use crate::entry::{Entry3D, disc_clears, dive_room, helix_about};
 use crate::entry_arc::{arc_lead_swept, push_arc_lead, seg_dir};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
-use crate::links::helix_turns;
+use crate::links::{helix_turns, typed_turns};
 
 use super::arcs::Seg;
 use super::contour_entry::{Engage, flatten};
@@ -254,7 +254,9 @@ fn helix_onto(
     let BoreStep { e2, z, tz, .. } = *s;
     let fd = a.descent_feed(p.feed);
     for r in a.helix_radii(p.helix_radius) {
-        let Some(t) = helix_turns(from - z, r, pitch_of(r)) else {
+        // #7374: whole turns of the typed pitch from the first plane over
+        // the material's top, fed down to from `from` through air.
+        let Some((hs, t)) = typed_turns(from, lvl.mat_top, z, r, pitch_of(r)) else {
             continue;
         };
         let at_e = std::iter::once(e2).chain(along.iter().copied()).find_map(|q| {
@@ -278,7 +280,10 @@ fn helix_onto(
                 b.note_once(&format!("entry: the helix fits only under its radius - flown at {r:.3} mm, within the minimum radius"));
             }
             b.push(MoveKind::Rapid, Point3::new(d.x, d.y, from), None);
-            helix_about(b, d, c, from, z, t, fd, !a.helix_cw);
+            if hs < from {
+                b.push(MoveKind::Feed, Point3::new(d.x, d.y, hs), Some(fd));
+            }
+            helix_about(b, d, c, hs, z, t, fd, !a.helix_cw);
             return Some((d, dive_link(b, lvl, d, e2, z, m)));
         }
     }

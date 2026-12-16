@@ -113,11 +113,12 @@ fn circular_writes_each_full_turn_as_two_halves() {
         let t = circular(&square(12.0), &p).unwrap_or_else(|e| panic!("circular: {e}"));
         // Three levels (6 mm at 2 mm), each of five rings (radius 9 to 1 at
         // 2 mm) of two halves and four half-turn steps of radius 1 between
-        // them: 14 halves. The helix entry adds two turns (4 halves) into
-        // each level: a later level's helix starts at the floor above plus
-        // the plunge height (#6138), not on that floor.
-        // 18 + 18 + 18 = 54 arcs, every one a half turn.
-        law(&format!("circular {start:?}"), &t, 54, 54);
+        // them: 14 halves. The helix entry adds one turn (2 halves) into
+        // each level: its typed pitch (the entry's law, one helix diameter,
+        // 3 mm) whole from the floor to the first plane over the material
+        // top (#7374), 1 mm over the top of the cut or the floor above.
+        // 16 + 16 + 16 = 48 arcs, every one a half turn.
+        law(&format!("circular {start:?}"), &t, 48, 48);
     }
 }
 
@@ -146,12 +147,12 @@ fn bore_writes_each_full_turn_as_two_halves() {
         let t = bore(&p).unwrap_or_else(|e| panic!("bore {strategy:?}: {e}"));
         // Seven levels of 1 mm.
         let (arcs, half_turns) = match strategy {
-            // The helix entry: two turns (4 halves) into each level, as a
-            // later level's helix starts at the floor above plus the plunge
-            // height (#6138), 28 halves; then the 6 mm cutter in the 11 mm
-            // hole rides one ring per level, as three arcs of a third:
-            // 28 + 21 = 49 arcs, 28 + 14 half turns.
-            BoreStrategy::Rings => (49, 42),
+            // The helix entry: one turn (2 halves) of its typed pitch (the
+            // entry's law, 2 mm) into each level, from 1 mm over the top of
+            // the cut or the floor above (#7374), 14 halves; then the 6 mm
+            // cutter in the 11 mm hole rides one ring per level, as three
+            // arcs of a third: 14 + 21 = 35 arcs, 14 + 14 half turns.
+            BoreStrategy::Rings => (35, 28),
             // A helix of 1 mm pitch from z 2 down to the 7 mm
             // floor: 9 turns, 18 halves; then the floor circle and its
             // spring pass, 2 halves each: 22 arcs, every one a half turn.

@@ -389,7 +389,7 @@ pub(super) fn push(b: &mut PathBuilder, d: &Descent, l: &Lvl, z: f64, tz: f64, m
                     r
                 ));
             }
-            crate::fed_retract::lift_approach(b, h.from, l.lift_mat_top, m.hop_z, a);
+            super::descent_helix::approach(b, h.from, l, m, fd);
             helix_about(b, start, center, h.from, z, turns, fd, !a.helix_cw);
             match use_link_arc {
                 Some((arc_c, arc_ccw)) => {

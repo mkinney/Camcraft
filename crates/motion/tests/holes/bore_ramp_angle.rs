@@ -165,16 +165,21 @@ fn a_bore_barely_wider_than_its_cutter_descends_within_the_angle_cap() {
             let t = path(&tight(entry, hole, deg));
             let mut axial = 0;
             let mut ramps = 0;
-            for m in &t.moves {
+            for (i, m) in t.moves.iter().enumerate() {
                 let dz = m.from.z - m.to.z;
                 if m.kind == MoveKind::Rapid || dz <= 1e-9 {
                     continue;
                 }
                 let len = xy_len(m);
+                // The lowest plane cut so far (the top of the cut before
+                // the first cut): an axial feed that stays over it is
+                // through air - the way down to a helix that keeps its
+                // typed pitch (#7374) - not a descent into the bore.
+                let cut = t.moves[..i].iter().filter(|q| q.kind != MoveKind::Rapid).map(|q| q.to.z).fold(0.0, f64::min);
                 if len > 1e-9 {
                     assert!(dz <= tan * (len + 1e-5), "{entry:?} Ø{hole}: a descent steeper than {deg} deg at {:?} -> {:?}", m.from, m.to);
                     ramps += 1;
-                } else {
+                } else if m.to.z < cut - 1e-9 {
                     axial += 1;
                 }
             }
