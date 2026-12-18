@@ -24,6 +24,9 @@
 //! nondeterministic shell order and model moves (they resolve in the
 //! entity's local frame).
 //!
+//! The weld itself moves corners, so a flat that is not on an axis has more
+//! than one exact plane: `near_flat` joins those fragments (#7170).
+//!
 //! Edge chains (M1.5 step 3) stitch those feature edges into the runs a
 //! user picks with one click: paths of edges that bound a face in common
 //! and are either collinear to within [`CHAIN_TANGENT_DEG`] or lie on one
@@ -55,6 +58,8 @@ mod vertex;
 pub use vertex::{VertexId, corner_verts, resolve_vertex, vertex_id, vertex_ids};
 mod names;
 mod flat;
+// #7170: the weld noise of one flat face is not a set of faces.
+mod near_flat;
 pub use flat::{FLAT_WIDTH_RATIO, weld_keys};
 mod patch_shape;
 // #2440: a face's outer ring and holes, also across a tangent knot.
@@ -109,6 +114,21 @@ pub struct FeatureEdge {
 /// [`EdgeKind::Degenerate`] instead of poisoning the weld map.
 #[must_use]
 pub fn feature_edges(pts: &[[f64; 3]]) -> Vec<FeatureEdge> {
+    feature_edges_split(pts, |_, _| false)
+}
+
+/// Two facets whose unit normals agree past this cosine are coplanar for
+/// the source-face split (#6582): their seam is no edge, as a coplanar
+/// seam is no topology edge to pick. Shared by the wire and the pick graph.
+pub const SOURCE_SPLIT_MAX_COS: f64 = 1.0 - 1e-9;
+
+/// [`feature_edges`] of a soup whose facets came from known source faces
+/// (#6582): a seam that `split(t, u)` says joins two source faces is drawn
+/// as a [`EdgeKind::Crease`] even when it is smooth (a fillet tangent to
+/// its wall), unless the two facets are coplanar
+/// ([`SOURCE_SPLIT_MAX_COS`]). `t` and `u` are the seam's two facets.
+#[must_use]
+pub fn feature_edges_split(pts: &[[f64; 3]], split: impl Fn(usize, usize) -> bool) -> Vec<FeatureEdge> {
     let tri_count = pts.len() / 3;
     if tri_count == 0 {
         return Vec::new();
@@ -164,7 +184,8 @@ pub fn feature_edges(pts: &[[f64; 3]]) -> Vec<FeatureEdge> {
                         c if c >= 3 => EdgeKind::NonManifold,
                         _ => match (unit_normal(&keys, pts, t), unit_normal(&keys, pts, side.other)) {
                             (Some(x), Some(y)) => {
-                                if x[0] * y[0] + x[1] * y[1] + x[2] * y[2] < cos_crease {
+                                let c = x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
+                                if c < cos_crease || (c < SOURCE_SPLIT_MAX_COS && split(t, side.other)) {
                                     EdgeKind::Crease
                                 } else {
                                     continue; // smooth seam
@@ -286,6 +307,9 @@ pub struct Face {
     /// Exact primitive plane (lattice units); private - geometry consumers
     /// use normal/offset, the id builder uses this.
     plane: Option<Plane>,
+    /// The exact planes that a flat face was joined from (#7170, see
+    /// `near_flat`); empty when all its facets share `plane`.
+    joined: Vec<Plane>,
 }
 
 /// A welded topological feature edge for chains (step 3) and picking.
@@ -433,14 +457,15 @@ pub fn features_of_facets(facets: &[Triangle]) -> Features {
     }
     let mut groups: Vec<Vec<u32>> = groups.into_values().collect();
     groups.sort_by_key(|g| g[0]); // deterministic face order
+    let groups = near_flat::join(groups, facets, &geoms, &facet_patch, &edge_map, &verts);
 
     let mut faces: Vec<Face> = Vec::with_capacity(groups.len());
     let mut facet_face = vec![0u32; facets.len()];
-    for g in groups {
+    for (g, fit) in groups {
         for &t in &g {
             facet_face[t as usize] = faces.len() as u32;
         }
-        let plane = geoms[g[0] as usize].plane;
+        let plane = fit.as_ref().map_or(geoms[g[0] as usize].plane, |f| Some(f.lead));
         let (normal, offset, kind) = match plane {
             Some(Plane(n, d)) => {
                 let m = int_norm(n);
@@ -453,6 +478,8 @@ pub fn features_of_facets(facets: &[Triangle]) -> Features {
             }
             None => ([0.0; 3], 0.0, FaceKind::Degenerate),
         };
+        let (normal, offset, joined) =
+            fit.map_or((normal, offset, Vec::new()), |f| (f.normal, f.offset, f.planes));
         let mut areas: Vec<f64> = g.iter().map(|&t| geoms[t as usize].area).collect();
         areas.sort_by(|x, y| x.total_cmp(y)); // order-free summation
         faces.push(Face {
@@ -464,6 +491,7 @@ pub fn features_of_facets(facets: &[Triangle]) -> Features {
             loops: Vec::new(),
             facets: g,
             plane,
+            joined,
         });
     }
 
@@ -890,6 +918,8 @@ fn face_id(f: &Face, lattice: &[Pos]) -> FaceId {
     let mut h = DefaultHasher::new();
     (f.kind as u8).hash(&mut h);
     match f.plane {
+        // A joined flat has no one exact plane: its corners name it (#7170).
+        Some(_) if !f.joined.is_empty() => b"joined".hash(&mut h),
         Some(Plane(n, d)) => {
             n.hash(&mut h);
             d.hash(&mut h);
@@ -1149,9 +1179,12 @@ fn patch_identity_with_lattice(
     flags.hash(&mut h);
     let mut sigs: Vec<(i128, i128, i128, i128)> = g
         .iter()
-        .map(|f| match f.plane {
-            Some(Plane(n, d)) => (n[0], n[1], n[2], d),
-            None => (0, 0, 0, 0),
+        .flat_map(|f| {
+            // A joined flat counts with each of its exact planes, so a band
+            // with the same boundary keeps its id (#7170).
+            let one = if f.joined.is_empty() { f.plane } else { None };
+            let none = (one.is_none() && f.joined.is_empty()).then_some((0, 0, 0, 0));
+            one.iter().chain(&f.joined).map(|Plane(n, d)| (n[0], n[1], n[2], *d)).chain(none).collect::<Vec<_>>()
         })
         .collect();
     sigs.sort_unstable();

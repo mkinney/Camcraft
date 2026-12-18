@@ -150,6 +150,8 @@ pub struct ToolEditorView {
     pub holder: ToolProfileUi,
     /// #3930: the window's body draft (import, placement, pieces).
     pub body: ToolBodyUi,
+    /// #7414: the Tool tab row to focus at the next draw (a door's ask).
+    pub focus: Option<&'static str>,
 }
 
 impl std::fmt::Debug for ToolBodyUi {
@@ -191,6 +193,8 @@ pub struct ToolLibraryView {
     pub convert: Option<super::ConvertView>,
     /// #4370: the editor's typed new name (`state_tool_rename`).
     pub rename: Option<super::RenameDraft>,
+    /// #6120: the "New indexable mill…" creation modal draft.
+    pub indexable_mill: Option<super::IndexableMillDraft>,
     /// #6300: the reasons of this frame's drawn pages, for the Issues card.
     pub reasons: Vec<ToolReason>,
 }
@@ -256,6 +260,7 @@ impl State {
             face,
             holder: ToolProfileUi::default(),
             body: ToolBodyUi::default(),
+            focus: None,
         });
     }
 
