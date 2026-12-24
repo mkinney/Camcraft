@@ -16,6 +16,8 @@ use crate::{model, setup, sketch};
 mod holes;
 pub use holes::{CHECK, REPICK};
 pub(crate) use holes::{Review, check_loaded, follows, generation_refusal, held};
+mod patterns;
+pub(crate) use patterns::{Marked, check_loaded as check_loaded_patterns, in_turned_setup, turns};
 #[cfg(test)]
 mod frame_table_tests;
 #[cfg(test)]
@@ -136,6 +138,11 @@ pub(super) fn ride(before: Result<Location, &'static str>, after: Result<Locatio
     Ok(compose(after?, inverse(before?)))
 }
 
+/// Does the ride turn a DXF profile? A face that is lost counts as a turn.
+fn ride_turns(ride: Option<Ride>) -> bool {
+    ride.is_some_and(|r| r.map_or(true, turns))
+}
+
 const NO_FACE: &str = "clear its places before this move: the stock has no flat top face for its DXF profile";
 
 fn ridden(op: &Operation, ride: Option<Ride>) -> Result<Option<Location>, &'static str> {
@@ -146,15 +153,16 @@ fn ridden(op: &Operation, ride: Option<Ride>) -> Result<Option<Location>, &'stat
     }
 }
 
-/// Only operations whose values change occupy space in undo history.
-pub(super) struct Changes(Vec<(String, State, State)>);
+/// Only operations whose values change occupy space in undo history. The
+/// pattern folders that the change turns ride the same undo step (#8528).
+pub(super) struct Changes(Vec<(String, State, State)>, Marked);
 #[derive(PartialEq)]
 struct State(Operation, OperationMeta);
 
 impl Changes {
     pub(super) fn setup(world: &World, name: &str, old: Option<Location>, new: Option<Location>, profile: Option<Ride>) -> Result<Self, CommandError> {
         let delta = compose(new.unwrap_or_default(), inverse(old.unwrap_or_default()));
-        Self::collect(world, |op| {
+        let edits = Self::collect(world, |op| {
             if !setup::belongs(world, op.setup.as_deref(), name) {
                 return Ok(None);
             }
@@ -164,34 +172,43 @@ impl Changes {
                 // A turn can put the stock at another place.
                 Frame::Stock => ridden(op, profile),
             }
-        }, false)
+        }, false)?;
+        let marked = Marked::of(world, turns(delta), |def| setup::belongs(world, def.setup.as_deref(), name), |op| {
+            if Frame::of(world, op) == Frame::Stock { ride_turns(profile) } else { turns(delta) }
+        });
+        Ok(Self(edits, marked))
     }
 
     pub(super) fn model(world: &World, name: &str, old: Location, new: Location, ride: impl Fn(&str) -> Option<Ride>) -> Result<Self, CommandError> {
         if new == old {
-            return Ok(Self(Vec::new()));
+            return Ok(Self(Vec::new(), Marked::default()));
         }
         let delta = compose(new, inverse(old));
         let stock_moves = |n: &str| ride(n).is_some();
-        Self::collect(world, |op| {
+        let follows = |op: &Operation| match &op.src {
+            SrcRef::Entity(n) => n == name || stock_moves(n),
+            SrcRef::Stock => stock_moves(&setup::stock_entity_name(world, op.setup.as_deref())),
+            SrcRef::Selection(items) => items.iter().any(|i| i.entity == name || stock_moves(&i.entity)),
+        };
+        let ride_of = |op: &Operation| ride(&setup::stock_entity_name(world, op.setup.as_deref()));
+        let edits = Self::collect(world, |op| {
             // A profile goes where its stock goes. A square stock that is
             // fitted again moves with no turn, so read its own face.
             let frame = Frame::of(world, op);
             if frame == Frame::Stock {
-                return ridden(op, ride(&setup::stock_entity_name(world, op.setup.as_deref())));
+                return ridden(op, ride_of(op));
             }
-            let follows = match &op.src {
-                SrcRef::Entity(n) => n == name || stock_moves(n),
-                SrcRef::Stock => stock_moves(&setup::stock_entity_name(world, op.setup.as_deref())),
-                SrcRef::Selection(items) => items.iter().any(|i| i.entity == name || stock_moves(&i.entity)),
-            };
             // The move is stated in the document, as a tilted plane is.
             let a = if frame == Frame::Document { None } else { alignment(world, op.setup.as_deref()) }.unwrap_or_default();
-            Ok(follows.then(|| compose(a, compose(delta, inverse(a)))))
-        }, true)
+            Ok(follows(op).then(|| compose(a, compose(delta, inverse(a)))))
+        }, true)?;
+        let marked = Marked::of(world, turns(delta), |_| true, |op| {
+            if Frame::of(world, op) == Frame::Stock { ride_turns(ride_of(op)) } else { turns(delta) && follows(op) }
+        });
+        Ok(Self(edits, marked))
     }
 
-    fn collect(world: &World, change: impl Fn(&Operation) -> Result<Option<Location>, &'static str>, single_move: bool) -> Result<Self, CommandError> {
+    fn collect(world: &World, change: impl Fn(&Operation) -> Result<Option<Location>, &'static str>, single_move: bool) -> Result<Vec<(String, State, State)>, CommandError> {
         let mut edits = Vec::new();
         for (name, e) in setup::operation_order(world) {
             let Some(op) = model::operation_of(world, &e) else { continue };
@@ -211,10 +228,11 @@ impl Changes {
                 edits.push((name, prev, next));
             }
         }
-        Ok(Self(edits))
+        Ok(edits)
     }
 
     pub(super) fn write(&self, world: &World, forward: bool) {
+        self.1.write(world, forward);
         for (name, before, after) in &self.0 {
             if let Some(e) = model::find_by_name(world, name) {
                 let State(op, meta) = if forward { after } else { before };

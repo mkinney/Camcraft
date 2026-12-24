@@ -11,11 +11,10 @@
 //!
 //! Provenance: our own tool surface over this repo's command layer.
 
-use super::edit::find_op;
 use super::pattern_tools::find_row;
 use super::tools::{opt_str, req_str, Tool};
 use crate::commands::operation::ReorderSetup;
-use crate::commands::{MarkOperationReviewed, RenameOperation, ReorderOperation};
+use crate::commands::{MarkOperationReviewed, MarkPatternReviewed, RenameOperation, ReorderOperation};
 use crate::model;
 use crate::program_entry;
 use crate::script::Env;
@@ -26,7 +25,7 @@ pub(super) const TOOLS: &[Tool] = &[
     Tool { name: "rename_operation", description: "Change an operation's display name. Its stable key (what scripts, saved files and other tools address it by) and its place in the program do not change; naming it back to its key clears the display name. Names are unique and cannot take another operation's key. One undo step.", schema: s_rename, run: rename_operation },
     Tool { name: "reorder_operation", description: "Move an operation before or after another operation of the SAME setup, as the browser's drag and drop does. The order is saved with the project and is the order the program posts, simulates and computes rest material in; moving between setups is refused. Answers with that setup's operations in their new order. One undo step.", schema: s_reorder, run: reorder_operation },
     Tool { name: "reorder_setup", description: "Move a setup to a new place in the program: position is 1-based (1 posts first). The order is saved with the project and is the order the program posts, simulates and computes rest material in. Refused by name, changing nothing: a setup that would post before the setup it takes its datum from, a setup that would carry stock from another setup than now (or start or stop carrying stock), a new first setup while an operation, profile or fixture names no setup, a position past the last setup, or the place it already holds. Answers with the setups in their new order. One undo step.", schema: s_reorder_setup, run: reorder_setup },
-    Tool { name: "mark_operation_reviewed", description: "Clear an operation's migration needs-review warning once you have inspected the migrated operation. Refused by name when the operation is not flagged. One undo step.", schema: s_mark_reviewed, run: mark_operation_reviewed },
+    Tool { name: "mark_operation_reviewed", description: "Clear an operation's migration needs-review warning once you have inspected the migrated operation. Also takes a pattern folder whose part was turned (get_job shows its needs_review): it confirms that the directions are correct as they are. Refused by name when the operation or folder is not flagged. One undo step.", schema: s_mark_reviewed, run: mark_operation_reviewed },
 ];
 
 fn rename_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
@@ -112,8 +111,15 @@ fn s_reorder() -> Value {
 }
 
 fn mark_operation_reviewed(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
-    let key = find_op(env, req_str(a, "name")?)?;
-    let cmd = MarkOperationReviewed::new(env.session.world(), &key).map_err(|e| e.to_string())?;
+    let key = find_row(env, req_str(a, "name")?)?;
+    let world = env.session.world();
+    // #8528: a pattern folder waits for a look after the part was turned.
+    if model::find_by_name(world, &key).is_some_and(|e| crate::pattern_folder::is_pattern(world, &e)) {
+        let cmd = MarkPatternReviewed::new(world, &key).map_err(|e| e.to_string())?;
+        env.session.execute(cmd);
+        return Ok(json!({ "pattern_folder": key, "needs_review": [] }));
+    }
+    let cmd = MarkOperationReviewed::new(world, &key).map_err(|e| e.to_string())?;
     env.session.execute(cmd);
     Ok(json!({ "operation": key, "needs_review": [] }))
 }
@@ -121,7 +127,7 @@ fn mark_operation_reviewed(env: &mut Env, a: &Map<String, Value>) -> Result<Valu
 fn s_mark_reviewed() -> Value {
     obj(
         json!({
-            "name": { "type": "string", "description": "Operation name (key or display name)." }
+            "name": { "type": "string", "description": "Operation or pattern folder (key or display name)." }
         }),
         &["name"],
     )

@@ -16,13 +16,13 @@ use crate::commands::{
     SetPatternMembers,
 };
 use crate::model;
-use crate::pattern_folder::{copy_count, folder_rows, pattern_of};
+use crate::pattern_folder::{TURNED, copy_count, folder_rows, pattern_of};
 use crate::schema::{PatternDef, PatternKind, PatternOrder};
 use crate::script::Env;
 
 pub(super) const TOOLS: &[Tool] = &[
     Tool { name: "create_pattern_folder", description: "Make a pattern folder: the member operations (one setup, milling only, in no other folder) are posted again at each copy of a linear or grid pattern, all in the setup's WCS. Copy 1 is the members' own place. order by_tool (default) cuts every copy with one tool change per member; by_part cuts all members at one copy, then the next copy. The folder takes the row of its first member, and the members follow it. Answers with the folder. One undo step.", schema: s_create, run: create_pattern_folder },
-    Tool { name: "edit_pattern_folder", description: "Change a pattern folder's pattern, its order (by_tool or by_part) or its suppression. A suppressed folder makes no copies: its members post once, as plain operations. A smaller pattern drops the off-switches of copies it no longer has. One undo step.", schema: s_edit, run: edit_pattern_folder },
+    Tool { name: "edit_pattern_folder", description: "Change a pattern folder's pattern, its order (by_tool or by_part) or its suppression. A suppressed folder makes no copies: its members post once, as plain operations. A smaller pattern drops the off-switches of copies it no longer has. The directions do not turn with the part: after a turn the folder has needs_review and the post waits until you give the pattern here (the same pattern confirms it) or call mark_operation_reviewed. One undo step.", schema: s_edit, run: edit_pattern_folder },
     Tool { name: "set_pattern_members", description: "Replace a pattern folder's member operations (in folder order; an empty list keeps the folder with no members). The members move to directly after the folder; operations taken out keep their rows. One undo step.", schema: s_members, run: set_pattern_members },
     Tool { name: "set_pattern_instance_enabled", description: "Turn one copy (1-based, grid copies count along the first direction first) of a pattern folder on or off. At least one copy stays on. One undo step.", schema: s_instance, run: set_pattern_instance_enabled },
     Tool { name: "delete_pattern_folder", description: "Delete a pattern folder. Its members stay in the list where they stand, as plain operations. One undo step.", schema: s_name, run: delete_pattern_folder },
@@ -60,7 +60,7 @@ fn pattern_view(kind: &PatternKind) -> Value {
 }
 
 fn folder_view(world: &World, key: &str, e: &Entity, def: &PatternDef) -> Value {
-    json!({
+    let mut view = json!({
         "key": key,
         "name": model::operation_label(world, key, e),
         "setup": crate::program_entry::effective_setup(world, e),
@@ -70,7 +70,12 @@ fn folder_view(world: &World, key: &str, e: &Entity, def: &PatternDef) -> Value 
         "copies": copy_count(&def.kind),
         "members": def.members,
         "disabled": def.disabled_instances,
-    })
+    });
+    // #8528: stated only while the folder waits, also when it makes no copy now.
+    if def.turned {
+        view["needs_review"] = json!([TURNED]);
+    }
+    view
 }
 
 /// The `get_job` rows: every folder, by key order.

@@ -99,6 +99,23 @@ pub fn enabled_offsets(def: &PatternDef) -> Vec<(u32, [f64; 3])> {
         .collect()
 }
 
+/// #8528: what a folder says while its directions wait for the user. An
+/// older file can also bring one here, so the text states what is known.
+pub const TURNED: &str = "the part was turned and the pattern kept its direction, so its copies can cut at wrong places - look at the pattern, then set its direction again or mark the folder as reviewed";
+
+/// Does the folder make a copy that stands away from copy 1?
+#[must_use]
+pub fn makes_copies(def: &PatternDef) -> bool {
+    !def.suppressed && enabled_offsets(def).iter().any(|(_, o)| *o != [0.0; 3])
+}
+
+/// #8528: why the program waits for a look at this folder, if it does. A
+/// turned folder that makes no shifted copy cuts nothing by its direction.
+#[must_use]
+pub fn turn_hold(def: &PatternDef) -> Option<&'static str> {
+    (def.turned && makes_copies(def)).then_some(TURNED)
+}
+
 /// A unit direction in the XY plane, or a refusal that names `what`.
 fn unit_xy(dir: [f64; 3], what: &str) -> Result<[f64; 3], String> {
     if !dir.iter().all(|v| v.is_finite()) {

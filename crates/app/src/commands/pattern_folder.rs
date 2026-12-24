@@ -136,6 +136,7 @@ impl CreatePatternFolder {
             kind,
             members: members.to_vec(),
             disabled_instances: Vec::new(),
+            turned: false,
         };
         Ok(Self { name, def, meta, moved })
     }
@@ -211,6 +212,8 @@ pub struct PatternEdit {
 
 /// Change a folder's pattern, its order mode or its suppression. A
 /// smaller pattern drops the off-switches of copies it no longer makes.
+/// A stated pattern also answers the question of a turned part (#8528),
+/// when it is the same pattern too.
 pub struct EditPatternFolder(PatternChange);
 
 impl EditPatternFolder {
@@ -221,6 +224,7 @@ impl EditPatternFolder {
             after.kind = checked_kind(kind).map_err(CommandError::Invalid)?;
             let copies = copy_count(&after.kind);
             after.disabled_instances.retain(|n| *n <= copies);
+            after.turned = false;
         }
         if let Some(mode) = edit.order_mode {
             after.order_mode = mode;
@@ -276,6 +280,21 @@ impl SetPatternInstanceEnabled {
     }
 }
 
+/// The user looked at the folder after the part was turned, and its
+/// directions are correct as they are (#8528).
+pub struct MarkPatternReviewed(PatternChange);
+
+impl MarkPatternReviewed {
+    pub fn new(world: &World, key: &str) -> Result<Self, CommandError> {
+        let before = folder(world, key)?;
+        if !before.turned {
+            return Err(CommandError::Invalid(format!("pattern folder '{key}' is not marked as needing review")));
+        }
+        let after = PatternDef { turned: false, ..before.clone() };
+        PatternChange::new(key, before, after, Vec::new()).map(Self)
+    }
+}
+
 macro_rules! delegate {
     ($($t:ty),*) => {$(
         impl Command for $t {
@@ -288,7 +307,7 @@ macro_rules! delegate {
         }
     )*};
 }
-delegate!(EditPatternFolder, SetPatternMembers, SetPatternInstanceEnabled);
+delegate!(EditPatternFolder, SetPatternMembers, SetPatternInstanceEnabled, MarkPatternReviewed);
 
 /// Delete a folder; its members stay where they stand, ungrouped.
 pub struct DeletePatternFolder {

@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use flecs_ecs::prelude::{Entity, World};
 
 use crate::model;
-use crate::pattern_folder::{enabled_offsets, folders, member_problem};
+use crate::pattern_folder::{enabled_offsets, folders, member_problem, turn_hold};
 use crate::posting::{offset_frame, OffsetFrame};
 use crate::schema::PatternDef;
 use crate::{active_program, program_entry, setup, setup_wcs_flip};
@@ -74,6 +74,9 @@ fn folder_refusal(
         return Some(format!(
             "{folder}: the setup's WCS is turned or flipped - a pattern folder copies along an unturned WCS only"
         ));
+    }
+    if let Some(why) = turn_hold(def) {
+        return Some(format!("{folder}: {why}"));
     }
     let home = setup::effective(world, declared);
     for m in &def.members {

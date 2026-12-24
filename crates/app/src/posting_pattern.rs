@@ -21,7 +21,7 @@ use crate::cl::transform::copies;
 use crate::cl::Toolpath as ClPath;
 use crate::machine::{kind, Extent, Kind};
 use crate::model;
-use crate::pattern_folder::{enabled_offsets, folders, member_problem};
+use crate::pattern_folder::{enabled_offsets, folders, member_problem, turn_hold};
 use crate::schema::{PatternDef, PatternOrder};
 
 /// One section of the posted program.
@@ -86,6 +86,9 @@ fn refusal(world: &World, (name, def, posted): &Active, all: &[Active], ops: &[(
         return Some(format!(
             "{folder}: the setup's WCS is turned or flipped - a pattern folder copies along an unturned WCS only"
         ));
+    }
+    if let Some(why) = turn_hold(def) {
+        return Some(format!("{folder}: {why}"));
     }
     let home = crate::setup::effective(world, setup);
     for m in &def.members {

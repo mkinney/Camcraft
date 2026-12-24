@@ -189,8 +189,8 @@ pub use post_script_options::{
 pub use program_info::SetProgramInfo;
 pub use program_entry::{AddProgramEntry, EditProgramEntry};
 pub use pattern_folder::{
-    CreatePatternFolder, DeletePatternFolder, EditPatternFolder, PatternEdit, SetPatternInstanceEnabled,
-    SetPatternMembers,
+    CreatePatternFolder, DeletePatternFolder, EditPatternFolder, MarkPatternReviewed, PatternEdit,
+    SetPatternInstanceEnabled, SetPatternMembers,
 };
 pub use model_link::SetModelSource;
 pub use linked_model_update::LinkedModelUpdate;

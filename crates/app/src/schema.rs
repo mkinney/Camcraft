@@ -762,6 +762,10 @@ pub struct PatternDef {
     pub members: Vec<String>,
     /// 1-based copy numbers left out of the program.
     pub disabled_instances: Vec<u32>,
+    /// The part was turned after the directions were given (#8528). The
+    /// directions stay, and the post waits until the user confirms them or
+    /// gives them again.
+    pub turned: bool,
 }
 
 /// Persistent organisation for ordinary part models. The entity's [`Name`]

@@ -177,6 +177,39 @@ fn an_older_turned_project_on_a_profile_waits_for_one_review() {
     assert_eq!(operation::post_hold(&again, &model::find_by_name(&again, "Cut").expect("Cut")).review, 1);
 }
 
+/// #8528: a pattern folder of an operation on a profile waits for a look when
+/// the PROFILE turns, not when the part turns below a stock that stands still.
+#[test]
+fn a_pattern_folder_waits_when_its_profile_turns() {
+    use camcraft_app::commands::{CreatePatternFolder, MoveSketch};
+    use camcraft_app::schema::{PatternKind, PatternOrder};
+    let kind = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 200.0 };
+    let make = |corner, copied| {
+        let (world, mut h) = cut(corner, copied);
+        run(&world, &mut h, CreatePatternFolder::new(&world, &kind, PatternOrder::ByTool, &["Cut".to_owned()]), "folder");
+        (world, h)
+    };
+    let turned = |world: &World| {
+        let e = model::find_by_name(world, "Pattern1").expect("folder");
+        camcraft_app::pattern_folder::pattern_of(world, &e).expect("a pattern").turned
+    };
+    for (corner, copied, waits) in [(-10.0, false, false), (0.0, true, true)] {
+        let (world, mut h) = make(corner, copied);
+        run(&world, &mut h, AlignPartToSetup::angles(&world, "Setup1", [0.0, 0.0, 90.0]), "turn of the part");
+        assert_eq!(turned(&world), waits, "corner {corner}");
+        let again = new_world();
+        project::open(&again, &project::save_text(&world).expect("save")).expect("load");
+        assert_eq!(turned(&again), waits, "corner {corner}, after a load");
+    }
+    let (world, mut h) = make(-10.0, false);
+    run(&world, &mut h, MoveSketch::new(&world, "plate", 3.0, 2.0, 0.0), "shift of the profile");
+    assert!(!turned(&world));
+    run(&world, &mut h, MoveSketch::new(&world, "plate", 3.0, 2.0, 30.0), "turn of the profile");
+    assert!(turned(&world));
+    assert!(h.undo(&world));
+    assert!(!turned(&world));
+}
+
 /// Takes `key` out of each object of `v`; the number of times it was there.
 fn drop_key(v: &mut serde_json::Value, key: &str) -> usize {
     match v {

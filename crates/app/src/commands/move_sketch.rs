@@ -12,15 +12,19 @@
 
 use flecs_ecs::prelude::World;
 
+use crate::commands::turn_places::{Marked, turns};
 use crate::commands::{Command, CommandError};
 use crate::model;
 use crate::schema::Location;
+use crate::setup_align::{compose, inverse};
 use crate::sketch;
 
 pub struct MoveSketch {
     name: String,
     prev: Location,
     next: Location,
+    /// #8528: the pattern folders that cut this profile, when it turns.
+    folders: Marked,
     warning: Option<String>,
 }
 
@@ -46,10 +50,18 @@ impl MoveSketch {
         let next = sketch::on_face(x, y, angle);
         let warning = sketch::off_stock_mm(world, sketch.setup.as_deref(), &sketch.data, next)
             .map(|mm| sketch::off_stock_warning_text(name, mm));
+        let prev = model::transform_of(world, &entity).unwrap_or_default();
+        let folders = if turns(compose(next, inverse(prev))) {
+            let on_it = |op: &crate::schema::Operation| crate::sketch_model::source_profiles(world, &op.src).iter().any(|p| p == name);
+            Marked::of(world, false, |_| true, on_it)
+        } else {
+            Marked::default()
+        };
         Ok(MoveSketch {
             name: name.to_owned(),
-            prev: model::transform_of(world, &entity).unwrap_or_default(),
+            prev,
             next,
+            folders,
             warning,
         })
     }
@@ -70,9 +82,11 @@ impl MoveSketch {
 impl Command for MoveSketch {
     fn apply(&self, world: &World) {
         self.write(world, self.next);
+        self.folders.write(world, true);
     }
 
     fn invert(&self, world: &World) {
         self.write(world, self.prev);
+        self.folders.write(world, false);
     }
 }

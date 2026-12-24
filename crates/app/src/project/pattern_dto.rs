@@ -51,6 +51,32 @@ pub struct PatternDto {
     pub setup: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub suppressed: bool,
+    /// #8528: how the directions stand to a turned part. Absent in an
+    /// older file: a folder of a turned setup then waits for one look.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direction: Option<PatternDirectionDto>,
+}
+
+/// #8528: what the file states of the directions when the part is turned.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum PatternDirectionDto {
+    /// Given or confirmed as the part lies now.
+    Checked,
+    /// The part was turned after they were given.
+    Turned,
+}
+
+/// The folders whose file states how their directions stand to the part.
+pub(super) fn stated_directions(entities: &[EntityDto]) -> std::collections::HashSet<String> {
+    entities.iter().filter(|e| e.pattern.as_ref().is_some_and(|p| p.direction.is_some())).map(|e| e.name.clone()).collect()
+}
+
+fn direction_of(world: &World, def: &PatternDef) -> Option<PatternDirectionDto> {
+    if def.turned {
+        return Some(PatternDirectionDto::Turned);
+    }
+    crate::commands::turn_places::in_turned_setup(world, def).then_some(PatternDirectionDto::Checked)
 }
 
 fn is_by_tool(o: &PatternOrderDto) -> bool {
@@ -69,6 +95,7 @@ fn to_kind(layout: &PatternLayoutDto) -> PatternKind {
 /// The payload for a folder row, `None` on every other entity.
 pub(super) fn collect(world: &World, entity: &flecs_ecs::prelude::Entity) -> Option<PatternDto> {
     crate::pattern_folder::pattern_of(world, entity).map(|p| PatternDto {
+        direction: direction_of(world, &p),
         layout: match p.kind {
             PatternKind::Linear { dir, count, spacing } => PatternLayoutDto::Linear { dir, count, spacing },
             PatternKind::Grid { dir1, count1, spacing1, dir2, count2, spacing2 } => {
@@ -170,6 +197,7 @@ pub(super) fn apply(world: &World, entity: &flecs_ecs::prelude::Entity, dto: Opt
         kind,
         members: p.members,
         disabled_instances: disabled,
+        turned: p.direction == Some(PatternDirectionDto::Turned),
     });
     if p.order.is_some() || p.label.is_some() {
         entity.entity_view(world).set(OperationMeta { order: p.order, label: p.label, ..Default::default() });

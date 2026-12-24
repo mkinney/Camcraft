@@ -56,6 +56,40 @@ fn a_folder_is_not_a_model() {
     assert!(msg.contains("\"dir\" must be [x, y] or [x, y, z] numbers"), "{msg}");
 }
 
+/// #8528: after a turn of the part get_job names the folder that waits, and
+/// one review through the operation's own tool ends it.
+#[test]
+fn a_folder_of_a_turned_part_is_reviewed_over_mcp() {
+    let dir = super::tmp_dir("pattern-turned");
+    let part = dir.join("part.stl");
+    super::write_box_stl(&part);
+    let mut c = Client::new();
+    c.ok("import_model", json!({ "path": part.display().to_string() }));
+    let _ = std::fs::remove_dir_all(&dir);
+    c.ok("set_stock", json!({ "box": { "dx": 50.0, "dy": 50.0, "dz": 20.0 } }));
+    c.ok("add_setup", json!({}));
+    c.ok("add_tool", json!({ "catalog": "EM-1000-4FL" }));
+    c.ok("add_operation", json!({ "kind": "Face", "tool": "EM-1000-4FL", "name": "F1" }));
+    let pattern = json!({ "type": "linear", "dir": [1, 0], "count": 2, "spacing": 40 });
+    let made = c.ok("create_pattern_folder", json!({ "pattern": pattern, "members": ["F1"] }));
+    assert!(made.get("needs_review").is_none(), "{made}");
+    let msg = c.refused("mark_operation_reviewed", json!({ "name": "Pattern1" }));
+    assert!(msg.contains("Pattern1"), "{msg}");
+
+    c.ok("turn_part", json!({ "deg": [0, 0, 90] }));
+    let row = |c: &mut Client| c.ok("get_job", json!({}))["pattern_folders"][0].clone();
+    let held = row(&mut c);
+    assert!(held["needs_review"][0].as_str().is_some_and(|s| s.contains("the part was turned")), "{held}");
+    assert_eq!(held["pattern"], made["pattern"], "the direction stays");
+    c.ok("mark_operation_reviewed", json!({ "name": "Pattern1" }));
+    assert_eq!(row(&mut c), made);
+    c.ok("undo", json!({}));
+    assert_eq!(row(&mut c), held);
+    // The same pattern stated again is an answer too.
+    let edited = c.ok("edit_pattern_folder", json!({ "name": "Pattern1", "pattern": pattern }));
+    assert_eq!(edited, made);
+}
+
 /// The saved file of two folders, with the members of `Pattern2` set to
 /// `members` by hand, loaded into a new document.
 fn load_with_members(tag: &str, members: &[&str]) -> Result<(), String> {
