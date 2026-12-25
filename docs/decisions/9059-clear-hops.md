@@ -17,6 +17,11 @@
   The cuts of the earlier setup are read at the centre of each cell, so a rib
   between two centres is not in them, and they prove no air (#7236). A refusal
   is safe. The user can use a higher Retract, or make the two cuts in one setup.
+- **The solid does not narrow the setup's own grid** (review of #9077). In a
+  carried setup the raw solid is the declared block and the carried body. That
+  body does not show a rib between two cell centres, and the setup's own grid
+  does. There each whole cell of the grid counts, as before this change. So a
+  hop beside such a block can be refused where no rib stands. It is safe.
 - The held lean of a rapid with no axis stays with #9056.
 
 **Why.** Over a point where a closed solid stands higher than a height, a facet

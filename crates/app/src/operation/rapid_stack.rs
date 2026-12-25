@@ -18,6 +18,10 @@ use super::material::FOOTPRINT_SAMPLES;
 /// none, on the grid of this setup's own cuts over the stock that entered
 /// it uncut (#7236). With neither, and in a 3+2 plane's frame (`prior` is
 /// `None`), the raw stock stands, as for the cutter's own rapid law.
+///
+/// The solid narrows a grid cell only beside the sure grid. The setup's own
+/// grid can hold a thin rib of an earlier setup that the carried body, and
+/// so the solid, does not show: there each whole cell counts.
 pub(super) fn judge(
     path: &Toolpath,
     cx: &VerifyContext,
@@ -35,7 +39,15 @@ pub(super) fn judge(
     // the setup declares higher is not in it, so it proves no air there (#9049).
     let raw_top = stock.map_or(cx.stock_top_z, |s| s.iter().flat_map(|t| [t.a.z, t.b.z, t.c.z]).fold(f64::NEG_INFINITY, f64::max));
     let holds_the_top = |d: &&crate::stock_sim::Dexel| d.stock_z >= raw_top - cx.z_tol;
-    let dex = prior.and_then(|p| if p.sure().is_some() { p.sure() } else { p.setup_sure().filter(holds_the_top) });
+    let mut own_grid = false;
+    let dex = prior.and_then(|p| {
+        if p.sure().is_some() {
+            return p.sure();
+        }
+        own_grid = true;
+        p.setup_sure().filter(holds_the_top)
+    });
+    let solid = solid.filter(|_| !(own_grid && dex.is_some()));
     let columns = dex.map(Columns::of_grid);
     // The projected outline: a Stock source has none in its context, and
     // its region is the operation's own, not the block's.
