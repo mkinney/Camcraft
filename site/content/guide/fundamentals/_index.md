@@ -6,15 +6,18 @@ weight = 8
 +++
 
 A toolpath is only as good as the machining decisions behind it. These pages
-explain the challenges every CAM job meets, in general machining terms, and
-then say plainly what CamCraft does about each one: which setting carries it,
-what the program gate checks, and what is left to you at the machine.
+explain the challenges every CAM job meets, in general machining terms. Then
+they say clearly what CamCraft does about each one:
 
-The principles are general machining knowledge: the standard formulas and
-the habits a shop passes on. They are not feeds-and-speeds tables. CamCraft
-does not know your machine, your material lot or your fixture, so where a
-page says "check", the check is yours. Where CamCraft has no feature for
-something, the page says so.
+- which setting deals with it;
+- what the program gate checks;
+- what is left to you at the machine.
+
+The principles are general machining knowledge: the standard formulas and the
+habits that a shop passes on. They are not feeds-and-speeds tables. CamCraft
+does not know your machine, your material lot or your fixture. So where a page
+says "check", you are responsible for that check. Where CamCraft has no
+feature for something, the page says so.
 
 1. [Feeds and speeds](@/guide/fundamentals/feeds-and-speeds.md)
 2. [Tool selection and reach](@/guide/fundamentals/tool-selection.md)
