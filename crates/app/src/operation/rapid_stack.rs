@@ -35,7 +35,27 @@ pub(super) fn judge(
     // the setup declares higher is not in it, so it proves no air there (#9049).
     let raw_top = stock.map_or(cx.stock_top_z, |s| s.iter().flat_map(|t| [t.a.z, t.b.z, t.c.z]).fold(f64::NEG_INFINITY, f64::max));
     let holds_the_top = |d: &&crate::stock_sim::Dexel| d.stock_z >= raw_top - cx.z_tol;
-    let dex = prior.and_then(|p| if p.sure().is_some() { p.sure() } else { p.setup_sure().filter(holds_the_top) });
+    // SCRATCH switch: "old" = the reading of the parent, "fix" = no solid beside the setup's own grid.
+    let mode = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/probe_mode")).unwrap_or_default();
+    let mode = mode.trim();
+    let mut own_grid = false;
+    let dex = prior.and_then(|p| {
+        if p.sure().is_some() {
+            p.sure()
+        } else {
+            own_grid = true;
+            p.setup_sure().filter(holds_the_top)
+        }
+    });
+    let solid = solid.filter(|_| dex.is_none() || !(mode == "old" || (mode == "fix" && own_grid)));
+    if mode != "" {
+        let y = stock.map(|s| s.iter().flat_map(|t| [t.a.y, t.b.y, t.c.y]).fold(f64::NEG_INFINITY, f64::max));
+        if let Some(d) = dex {
+            let rows: Vec<(f64, f64)> = (0..d.ny).map(|iy| (d.center(d.nx / 2, iy).y, d.top_at(d.nx / 2 + iy * d.nx))).filter(|(y, _)| *y > 18.0 && *y < 24.5).collect();
+            println!("PROBE grid rows (y, top) {rows:.2?}");
+        }
+        println!("PROBE judge mode={mode} own_grid={own_grid} raw_top={raw_top} solid={} solid_y1={y:?} grid={:?}", solid.is_some(), dex.map(|d| (d.x0, d.y0, d.cell, d.nx, d.ny, d.stock_z)));
+    }
     let columns = dex.map(Columns::of_grid);
     // The projected outline: a Stock source has none in its context, and
     // its region is the operation's own, not the block's.

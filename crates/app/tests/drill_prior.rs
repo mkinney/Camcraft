@@ -39,6 +39,8 @@ mod low_hop_bar_9059;
 // #9059: a hop that passes the corner of the wall by less than a grid cell.
 #[path = "drill_prior/low_hop_corner_9059.rs"]
 mod low_hop_corner_9059;
+#[path = "drill_prior/zz_probe_9077.rs"]
+mod zz_probe_9077;
 // #7436: a drill on a stock-only setup reads the stock through an earlier Face.
 #[path = "drill_prior/r_plane_stock_source.rs"]
 mod r_plane_stock_source;

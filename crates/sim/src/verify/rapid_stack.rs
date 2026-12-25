@@ -282,5 +282,9 @@ fn nearest(q: Point2, a: Point2, b: Point2) -> Point2 {
 mod tests;
 
 #[cfg(test)]
+#[path = "zz_probe_9077.rs"]
+mod zz_probe;
+
+#[cfg(test)]
 #[path = "rapid_stack_facets_tests.rs"]
 mod facets_tests;
