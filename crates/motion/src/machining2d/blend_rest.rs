@@ -11,10 +11,16 @@
 //! fillet did not remove. No vendor material consulted.
 
 use crate::cl::{Move, MoveKind, PathBuilder};
-use crate::feed_start::FeedStart;
+use crate::entry::Entry3D;
 use crate::geo2d::Point2;
 
+use super::descent::{Descent, Lvl, plan, start};
+use super::ladder_links::LevelWalk;
 use super::levels::Motion;
+use super::start_plane::lifted_from;
+
+/// Slack of a height comparison (mm).
+const EPS: f64 = 1e-9;
 
 /// Chord sagitta the verifier's rest chords use (mm).
 const CHORD: f64 = 0.01;
@@ -32,15 +38,50 @@ struct Span {
     z: f64,
 }
 
+/// #9219: the descent of [`plan`] from over the blend rest at its own start,
+/// with the material top it was planned for. `None` where no rest stands
+/// over the previous floor there: the planned descent is right as it is.
+/// A second start (the plan can move it) over a higher rest is planned from
+/// over the stock top.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn plan_over(
+    b: &PathBuilder, d: &Descent, arm: Entry3D, zig: bool, l: &Lvl, leg: Point2, lv: &LevelWalk, tz: f64, m: &Motion,
+) -> Option<(Descent, f64)> {
+    let stand = rapid_top(b, start(d, l, leg, m), lv.prev_z, m);
+    if stand <= lv.prev_z + EPS {
+        return None;
+    }
+    let over = |top: f64| {
+        let high = Lvl { mat_top: top, ..*l };
+        plan(arm, zig, &high, leg, lv.z, lifted_from(top, tz, m.links.approach.plunge_height), m)
+    };
+    let raised = over(stand);
+    if rapid_top(b, start(&raised, l, leg, m), lv.prev_z, m) <= stand + EPS {
+        return Some((raised, stand));
+    }
+    Some((over(m.top_z), m.top_z))
+}
+
+/// #9219: the straight feed at `at` through blend rest that stands to
+/// `stand`, for a tool that is not centre-cutting: the helix or the ramp
+/// from over the stock top, or the refusal by name. The generator asks, so
+/// the frame of the plane does not matter. Rest under the rim alone counts
+/// too, as in the verifier's law. `None`: the feed is allowed.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn not_center_cutting(b: &PathBuilder, at: Point2, stand: f64, l: &Lvl, leg: Point2, lv: &LevelWalk, tz: f64, m: &Motion) -> Option<Descent> {
+    let a = &m.links.approach;
+    if a.center_cutting || stand <= lv.prev_z + EPS || !m.over_stock(at) {
+        return None;
+    }
+    Some(super::descent_dive::restart(b, l, leg, lv.z, lifted_from(m.top_z.max(stand), tz, a.plunge_height), tz, m))
+}
+
 /// Material top the rapid stops over. `mat_top` unless blend rest still
-/// stands higher inside the tool disc (Auto feed-start only).
+/// stands higher inside the tool disc.
 pub(super) fn rapid_top(b: &PathBuilder, xy: Point2, mat_top: f64, m: &Motion) -> f64 {
     let Some(region) = m.blend_rest.as_ref() else {
         return mat_top;
     };
-    if m.links.approach.feed_start != FeedStart::Auto {
-        return mat_top;
-    }
     let r = m.tool_r();
     let top = m.top_z;
     if !(r.is_finite() && r > 0.0 && mat_top.is_finite() && top.is_finite() && top > mat_top) {

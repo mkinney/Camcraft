@@ -43,6 +43,7 @@ pub(super) fn feed_down_over(
     over_stock: bool,
 ) {
     // #4720: the feed-start choice; under the material it refuses the op.
+    // #9219: read over the stock that blend turns left standing here.
     let a = &m.links.approach;
     let top = super::blend_rest::rapid_top(b, xy, mat_top, m);
     rapid_to_feed_start(b, xy, z, a.feed_start.rapid_stop(a.plunge_height, top, m.hop_z));
@@ -50,7 +51,7 @@ pub(super) fn feed_down_over(
     // plunge asks it; a site that can stand a helix or ramp in asked
     // first.
     if over_stock {
-        plunge_law::guard(b, m.links.approach.center_cutting, m.tool_r(), xy, z, mat_top, "a plunge");
+        plunge_law::guard(b, a.center_cutting, m.tool_r(), xy, z, top, "a plunge");
     }
     b.push(MoveKind::Plunge, Point3::new(xy.x, xy.y, z), Some(feed));
 }

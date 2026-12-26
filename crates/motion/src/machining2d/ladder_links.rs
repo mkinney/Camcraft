@@ -14,6 +14,7 @@ use crate::geometry::Point3;
 use crate::links::{CLEARANCE_PLANE, Link, LinkTally, NOT_PROVED};
 
 use super::arcs::Seg;
+use super::blend_rest;
 use super::descent::{Cuts, Descent, Lvl, entry_restart, feed_down, plan, push, restart, start};
 use super::descent_dive::moves_clear;
 use super::link_proofs::{feed_meets_a_ring, link_proof, through_cut, RING_CROSSING};
@@ -119,6 +120,12 @@ fn push_lifted(b: &mut PathBuilder, arm: Entry3D, zig: bool, l: &Lvl, leg: Point
     if from <= lv.prev_z {
         return push(b, &d, l, lv.z, tz, m);
     }
+    // #9219: blend rest at its start stands over the previous floor, so the
+    // descent starts from over that rest.
+    let raised = blend_rest::plan_over(b, &d, arm, zig, l, leg, lv, tz, m);
+    let mat_top = raised.as_ref().map_or(l.mat_top, |r| r.1);
+    let (d, floor) = (raised.map_or(d, |r| r.0), l);
+    let l = &Lvl { mat_top, ..*floor };
     let clear = moves_clear(b, &d, l, lv.z, tz, m);
     if clear && stand_down(&d) == StandDown::None {
         return push(b, &d, l, lv.z, tz, m);
@@ -129,20 +136,23 @@ fn push_lifted(b: &mut PathBuilder, arm: Entry3D, zig: bool, l: &Lvl, leg: Point
     // down less. A short ramp along the first cut that fits from the
     // floor but not from the plunge height over it stays a ramp: the lift
     // never turns it into an axial dive into the uncut stock of the level.
-    let d0 = plan(arm, zig, l, leg, lv.z, lv.prev_z, m);
-    if (clear && stand_down(&d0) >= stand_down(&d)) || !moves_clear(b, &d0, l, lv.z, tz, m) {
+    let d0 = plan(arm, zig, floor, leg, lv.z, lv.prev_z, m);
+    if (clear && stand_down(&d0) >= stand_down(&d)) || !moves_clear(b, &d0, floor, lv.z, tz, m) {
         return push(b, &d, l, lv.z, tz, m);
     }
     let n0 = b.moves_len();
     let mut fed = b.clone();
-    let at = start(&d0, l, leg, m);
-    // #9219: fillet rest can still stand above the previous floor. The
-    // rapid stops at the plunge height over that rest; `from` stays the
-    // planned stop so a later rapid under it is still refused.
-    let stand = super::blend_rest::rapid_top(b, at, lv.prev_z, m);
+    let at = start(&d0, floor, leg, m);
+    // #9219: the rapid stops over the rest, and the feed goes through it, so
+    // the centre-cutting law reads the rest too. `from` stays the planned
+    // stop: a later rapid under it is still refused.
+    let stand = blend_rest::rapid_top(b, at, lv.prev_z, m);
+    if let Some(d) = blend_rest::not_center_cutting(b, at, stand, l, leg, lv, tz, m) {
+        return push(b, &d, l, lv.z, tz, m);
+    }
     let stop = lifted_from(stand, tz, m.links.approach.plunge_height);
     feed_to_floor(&mut fed, at, tz, stop, lv.prev_z, m.links.approach.plunge(m.plunge_feed));
-    let cuts = push(&mut fed, &d0, l, lv.z, lv.prev_z, m);
+    let cuts = push(&mut fed, &d0, floor, lv.z, lv.prev_z, m);
     if rapids_under(&fed, n0, from) {
         // The floor plan re-routed (a helix that crosses, say) and would
         // rapid down to the floor again: the lifted plan stands, and the

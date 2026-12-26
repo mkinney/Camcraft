@@ -1,0 +1,115 @@
+//! #9219: with Blend turns on, a level change of a 2D Pocket can start
+//! over a corner that the fillets left standing. A tool that is not
+//! centre-cutting must not feed straight down through it. The verifier
+//! reads that law on an upright plane only, so the generator asks it: the
+//! tilted twin of the job gets the same helix, ramp or refusal.
+//!
+//! Provenance: the issue's own job and the review of its fix; no vendor
+//! material.
+//!
+//! Gate map (#9219): covers app::operation::generate (the 2D Pocket arm),
+//! motion::machining2d (blend_rest, descent_dive, ladder_links).
+
+use camcraft_app::cl::{MoveKind, TiltedFrame, Toolpath};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel};
+use camcraft_app::geometry::{Mesh, Point3, Triangle};
+use camcraft_app::links::{Link, Links};
+use camcraft_app::machining2d::PocketStrategy;
+use camcraft_app::machining3d::Entry3D;
+use camcraft_app::model;
+use camcraft_app::operation::{Height, OpParams, OpType, SrcRef, Tilt, seed_params};
+use camcraft_app::tools::{Tool, catalog};
+use camcraft_app::world::new_world;
+
+const TOOL: &str = "EM-0600-4FL";
+const TOP: f64 = 25.0;
+const STEP: f64 = 3.0;
+const PLUNGE_HEIGHT: f64 = 2.0;
+
+/// The 30 x 22 block with the 7 x 8 island as a hole through it, Z 10..25.
+fn frame() -> Vec<Triangle> {
+    let ring = |x: f64, y: f64| [(-x, -y), (x, -y), (x, y), (-x, y)];
+    let (outer, inner) = (ring(15.0, 11.0), ring(3.5, 4.0));
+    let at = |p: (f64, f64), z: f64| Point3::new(p.0, p.1, z);
+    let mut out = Vec::new();
+    let mut quad = |a: Point3, b: Point3, c: Point3, d: Point3| out.extend([Triangle::new(a, b, c), Triangle::new(a, c, d)]);
+    for i in 0..4 {
+        let j = (i + 1) % 4;
+        let (o, p, q, r) = (outer[i], outer[j], inner[i], inner[j]);
+        quad(at(o, 10.0), at(p, 10.0), at(p, TOP), at(o, TOP));
+        quad(at(r, 10.0), at(q, 10.0), at(q, TOP), at(r, TOP));
+        quad(at(o, TOP), at(p, TOP), at(r, TOP), at(q, TOP));
+        quad(at(p, 10.0), at(o, 10.0), at(q, 10.0), at(r, 10.0));
+    }
+    out
+}
+
+fn params(tilt_to: Option<Tilt>, load: f64, start: Entry3D) -> OpParams {
+    let mut p = seed_params(OpType::Pocket.ordinal());
+    if let OpParams::Pocket {
+        links, tilt, stepover, clearance_z, retract_z, top_z, bottom_z, stepdown, strategy, entry, helix_radius, optimal_load, blend_turns, climb, ..
+    } = &mut p
+    {
+        *links = Links::PLANAR;
+        (links.level, links.pass, links.transition) = (Link::Retract, Link::Retract, Some(Entry3D::Arc));
+        links.approach.plunge_height = PLUNGE_HEIGHT;
+        (*tilt, *stepover, *optimal_load) = (tilt_to, 6.0 * load, load);
+        (*clearance_z, *retract_z) = (Height::fixed(35.0), Some(Height::fixed(27.0)));
+        (*top_z, *bottom_z, *stepdown) = (Height::fixed(TOP), Height::fixed(15.0), STEP);
+        (*strategy, *entry, *helix_radius) = (PocketStrategy::OffsetRings, start, 1.5);
+        (*blend_turns, *climb) = (true, true);
+    }
+    p
+}
+
+/// The path in the coordinates of its own plane, with its warnings.
+fn cut(tilt: Option<Tilt>, load: f64, entry: Entry3D) -> Result<(Toolpath, Vec<String>), String> {
+    // The B 90 plane maps local (x, y, z) to world (z, x, y).
+    let turn = |p: Point3| if tilt.is_some() { Point3::new(p.z, p.x, p.y) } else { p };
+    let facets = frame().iter().map(|t| Triangle::new(turn(t.a), turn(t.b), turn(t.c))).collect();
+    let (world, mut h) = (new_world(), History::default());
+    h.execute(&world, ImportModel::from_mesh("part", Mesh::from_facets(facets)));
+    let t = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+    h.execute(&world, AddTool::new(&world, TOOL, Tool { center_cutting: false, ..t }).expect("tool"));
+    let made = CreateOperation::new(&world, "Op", TOOL, SrcRef::Entity("part".into()), params(tilt, load, entry));
+    h.execute(&world, made.expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "Op").map_err(|e| e.to_string())?);
+    let e = model::find_by_name(&world, "Op").expect("op");
+    let done = model::toolpath_of(&world, &e).expect("cached path");
+    let mut path = done.path.clone();
+    if let Some(t) = &tilt {
+        let f = TiltedFrame::from_angles(Point3::ZERO, t.a_deg, t.b_deg).expect("frame");
+        for m in &mut path.moves {
+            (m.from, m.to) = (f.to_local(m.from), f.to_local(m.to));
+        }
+    }
+    Ok((path, done.warnings.iter().map(|w| format!("{w:?}")).collect()))
+}
+
+/// The longest straight feed down along the tool axis.
+fn deepest_feed(path: &Toolpath) -> f64 {
+    let axial = |a: Point3, b: Point3| (a.x - b.x).hypot(a.y - b.y) < 1e-6;
+    path.moves.iter().filter(|m| m.kind != MoveKind::Rapid && axial(m.from, m.to)).map(|m| m.from.z - m.to.z).fold(0.0, f64::max)
+}
+
+/// Upright and on B 90: no straight feed is longer than one level and the
+/// plunge height, so none goes through the corner that stands to the top.
+#[test]
+fn a_tool_that_is_not_centre_cutting_never_feeds_through_the_blend_corner() {
+    let b90 = Tilt { basis_version: 1, a_deg: 0.0, b_deg: 90.0, origin: [0.0; 3] };
+    let mut bad = Vec::new();
+    for load in [0.2, 0.3, 0.4] {
+        for entry in [Entry3D::Plunge, Entry3D::Helix] {
+            for tilt in [None, Some(b90)] {
+                let job = format!("load {load} {entry:?} tilted {}", tilt.is_some());
+                let (path, warnings) = cut(tilt, load, entry).unwrap_or_else(|e| panic!("{job}: {e}"));
+                let fed = deepest_feed(&path);
+                if fed > STEP + PLUNGE_HEIGHT + 1e-6 {
+                    bad.push(format!("{job}: a straight feed of {fed:.3} mm"));
+                }
+                bad.extend(warnings.iter().filter(|w| w.contains("CenterCutPlunge") || w.contains("RapidInStock")).map(|w| format!("{job}: {w}")));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
