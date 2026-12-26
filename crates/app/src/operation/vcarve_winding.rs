@@ -37,16 +37,66 @@
 use std::collections::HashSet;
 use std::ops::Range;
 
-use crate::geometry::{Point3, Triangle};
-use crate::mesh_solids;
-use crate::pick::winding::{BodyWinding, Healed, healed, verdict_for, winding_of};
+use flecs_ecs::prelude::World;
 
-use super::super::GenError;
+use super::super::material::{material_of, section};
+use super::super::{GenError, OpParams, SrcRef, fold_height};
+use super::stock::over;
+use crate::cl::TiltedFrame;
+use crate::geo2d::Region;
+use crate::geometry::{Point3, Triangle};
+use crate::pick::winding::{BodyWinding, Healed, healed, verdict_for, winding_of};
+use crate::{machining2d, mesh_solids};
 
 /// The gaps that are closed before a body is refused, mm: first the seam of
 /// an import, then half of the least floor depth that `carving_shape` reads.
 /// A wider gap is refused: an accepted limit, #9263.
 const GAPS: [f64; 2] = [1e-4, 0.005];
+
+/// The rule for the source itself, a whole model or a stock. The region is
+/// built after this, so a source that has no section, or is no carving shape,
+/// is refused here with the words of that rule.
+///
+/// # Errors
+/// As [`tells_outside`], and those of `machining2d::carving_shape`.
+pub(super) fn source_tells_outside(
+    world: &World,
+    setup: Option<&str>,
+    src: &SrcRef,
+    params: &OpParams,
+    frame: Option<&TiltedFrame>,
+    top: f64,
+) -> Result<(), GenError> {
+    let OpParams::VCarve { bottom_z, .. } = params else { return Ok(()) };
+    // The generator refuses a source that it cannot read.
+    let Ok(m) = material_of(world, setup, src) else { return Ok(()) };
+    let facets = match frame {
+        Some(f) => f.local_facets(&m.facets),
+        None => m.facets,
+    };
+    let oz = frame.map_or(0.0, |f| f.origin.z);
+    let bottom = fold_height(world, setup, Some(src), frame, *bottom_z).map(|b| b - oz);
+    let z = top - oz;
+    let shape = |read: &[Triangle]| machining2d::carving_shape(read, &section(&facets, &m.bodies, z)?, z);
+    let reached = |t: &Triangle| over(t, bottom) && t.a.z.min(t.b.z).min(t.c.z) < z;
+    tells_outside(&facets, &m.bodies, reached, |floors| shape(floors).is_err())
+        .or_else(|why| shape(&facets).and(Err(why)))
+}
+
+/// The rule for a part in the stock with the section `land` at `z`.
+///
+/// # Errors
+/// As [`tells_outside`].
+pub(super) fn part_tells_outside(
+    facets: &[Triangle],
+    bodies: &[Range<usize>],
+    bottom: Option<f64>,
+    land: &Region,
+    z: f64,
+) -> Result<(), GenError> {
+    let hides = |floors: &[Triangle]| machining2d::carving_shape(floors, land, z).is_err();
+    tells_outside(facets, bodies, |t| over(t, bottom), hides)
+}
 
 /// Refuses `facets` when a body with a facet that `reached` accepts does not
 /// tell its outside. `solids` are the ranges of the facets that are a solid
@@ -56,7 +106,7 @@ const GAPS: [f64; 2] = [1e-4, 0.005];
 ///
 /// # Errors
 /// [`GenError::Invalid`] with what is wrong with the body, and the ways out.
-pub(super) fn tells_outside(
+fn tells_outside(
     facets: &[Triangle],
     solids: &[Range<usize>],
     reached: impl Fn(&Triangle) -> bool,
