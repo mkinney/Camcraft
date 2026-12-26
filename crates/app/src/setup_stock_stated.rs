@@ -21,6 +21,8 @@
 //!   planned on that stock. Material over its top is the user's word, as in the
 //!   clip: the stock of the setup ends there. So the outline is compared, and
 //!   the bottom: material under a later stock is in no check of that setup.
+//!   An unedited copy is not the user's word, so its top is compared too
+//!   (`old_copy`, #9275).
 //! - **A setup that takes what an earlier one leaves is read by the block where
 //!   that carry starts.** Its paths are judged on that whole block, so it is
 //!   not held when that is the stated block.
@@ -50,6 +52,8 @@ use crate::setup_stock::{self, StockSource};
 use crate::setup_stock_copy::{length, missing, stands_on};
 use crate::stock::StockShape;
 use crate::stock_sim::{Cut, cut_of, route};
+
+mod old_copy;
 
 /// The least length that holds the post, mm: as the check of #8078.
 const TOL: f64 = 1e-3;
@@ -325,8 +329,11 @@ fn not_covered(world: &World, lost: &Lost, stands: &str) -> Option<String> {
         if out(&block) && low.as_ref().is_none_or(out) {
             return Ok(Some("is smaller than that block, seen from +Z".to_owned()));
         }
-        let from = low.map_or(block.bounds.min.z, |low| low.bounds.max.z.max(block.bounds.min.z));
-        Ok((own.bounds.min.z > from + TOL).then(|| "starts over a part of that material".to_owned()))
+        let from = low.as_ref().map_or(block.bounds.min.z, |low| low.bounds.max.z.max(block.bounds.min.z));
+        if own.bounds.min.z > from + TOL {
+            return Ok(Some("starts over a part of that material".to_owned()));
+        }
+        old_copy::ends_inside(world, stands, &own, &block, low.is_some())
     };
     if not_before(world, &lost.setup, stands) {
         return None;
