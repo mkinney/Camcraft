@@ -153,6 +153,8 @@ fn a_copy_of_the_same_stepped_blank_gets_no_line() {
 
     let mut j = start();
     j.state_block("Setup2", blank());
+    // Without a cut here the route leaves Setup2 out, and no block is lost.
+    j.face("Setup2", "Face2", 27.0);
     j.copy("Setup3", "Setup2", StockSource::Own);
     j.drill("Setup3", "Drill3", 30.0);
     assert_eq!(j.lines(), Vec::<String>::new(), "the same blank");
