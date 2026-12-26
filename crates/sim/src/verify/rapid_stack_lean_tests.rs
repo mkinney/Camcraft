@@ -35,14 +35,26 @@ fn hop(z: f64, axis: Option<[f64; 3]>) -> Move {
     go(MoveKind::Rapid, (-20.0, 0.0, z), (20.0, 0.0, z), axis)
 }
 
-/// The findings of `verify` and of this law after it.
+/// The findings of `verify` and of this law after it. `verify` does not get
+/// `prior`: a tip in the raw block is its `RapidInStock` also where the program
+/// ahead cut. [`alone`] reads such a row.
 fn judged(moves: Vec<Move>, tool: &ToolGeom, mode: Mode, prior: Option<&Dexel>) -> Vec<Warning> {
+    findings(moves, tool, mode, prior, true)
+}
+
+/// The findings of this law alone.
+fn alone(moves: Vec<Move>, tool: &ToolGeom, mode: Mode, prior: Option<&Dexel>) -> Vec<Warning> {
+    findings(moves, tool, mode, prior, false)
+}
+
+fn findings(moves: Vec<Move>, tool: &ToolGeom, mode: Mode, prior: Option<&Dexel>, after_verify: bool) -> Vec<Warning> {
     let (solid, outline) = block();
     let path = Toolpath::new(moves);
     let cx = VerifyContext { stock: Some(&outline), region: &outline, tool, mode, stock_top_z: 30.0, clearance_z: 50.0, gouge_tol: 0.01, z_tol: 1e-3, ..Default::default() };
     let columns = prior.map(Columns::of_grid);
     let stock = StandingStock { solid: Some(&solid.facets), outline: Some(&outline), prior: columns.as_ref() };
-    let mut w: Vec<Warning> = verify(&path, &cx).into_iter().filter(|w| matches!(w, Warning::RapidInStock { .. } | Warning::ShankHit { .. })).collect();
+    let mut w = if after_verify { verify(&path, &cx) } else { Vec::new() };
+    w.retain(|w| matches!(w, Warning::RapidInStock { .. } | Warning::ShankHit { .. }));
     leaning_stack_hits(&path, &cx, &[], &leaning_stack_suspects(&path, &cx), &stock, &mut w);
     w
 }
@@ -168,10 +180,10 @@ fn lift(from: (f64, f64, f64), deg: f64, mm: f64) -> Move {
 
 /// The far end of the holder goes where the stack never stood. At the start the
 /// low rim of the far end is at Y 43.8, Z 28.5 (45 degrees) and Y 44.5, Z 17.9
-/// (60 degrees).
+/// (60 degrees). Each tip starts in the raw block, in what the program ahead cut.
 #[test]
 fn a_run_up_the_own_axis_into_a_wall_is_named() {
-    let named = |m: Move, wall: f64| judged(vec![m], &tool(50.0), Mode::Boundary, Some(&grid(|c| c.y < wall)));
+    let named = |m: Move, wall: f64| alone(vec![m], &tool(50.0), Mode::Boundary, Some(&grid(|c| c.y < wall)));
     assert_eq!(named(lift((0.0, 0.0, 20.0), 45.0, 10.0), 44.5), hit(0), "0.8 mm in the wall");
     assert_eq!(named(lift((0.0, 0.0, 21.0), 60.0, 10.0), 45.0), hit(0), "12 mm in the wall");
     assert_eq!(named(lift((0.0, 0.0, 21.0), 60.0, 10.0), 80.0), vec![], "no wall in the block");
@@ -179,20 +191,33 @@ fn a_run_up_the_own_axis_into_a_wall_is_named() {
 }
 
 /// The same with no program ahead: this path mills the block up to a wall at
-/// Y 44, then leans and runs up its axis. At the start the stack is clear.
+/// Y 44, leans high over the block, goes down its axis, feeds toward the wall
+/// and runs back up its axis. Only that last run meets the wall.
 #[test]
 fn a_run_up_the_own_axis_into_a_wall_this_path_left_is_named() {
     let t = ToolGeom { flute_len: 30.0, ..tool(50.0) };
-    let run = |to: f64| {
-        let rows = (0..=45).map(|k| -50.0 + 2.0 * f64::from(k)).chain([to - 3.0]);
+    let (s, c) = 60f64.to_radians().sin_cos();
+    // The tip `mm` up the axis from the deepest place of the approach.
+    let up = |mm: f64| (0.0, -40.0 + mm * s, 15.0 + mm * c);
+    let run = |to: f64, mode: Mode| {
+        // Rows of 2 mm, no more apart than the cutter is wide, to the wall.
+        let last = to - 3.0;
+        let rows = (0..50).map(|k| -50.0 + 2.0 * f64::from(k)).take_while(|y| *y < last).chain([last]);
         let mut moves: Vec<Move> = rows.map(|y| go(MoveKind::Feed, (-50.0, y, 5.0), (50.0, y, 5.0), None)).collect();
-        moves.push(go(MoveKind::Rapid, (0.0, -20.0, 80.0), (0.0, -20.0, 80.0), lean(60.0)));
+        moves.push(go(MoveKind::Rapid, (50.0, last, 5.0), (50.0, last, 80.0), None));
+        moves.push(go(MoveKind::Rapid, (50.0, last, 80.0), up(130.0), None));
+        moves.push(go(MoveKind::Rapid, up(130.0), up(130.0), lean(60.0)));
+        moves.push(go(MoveKind::Rapid, up(130.0), up(30.0), lean(60.0)));
+        moves.extend((0..30).rev().map(|k| go(MoveKind::Feed, up(f64::from(k + 1)), up(f64::from(k)), lean(60.0))));
+        moves.push(go(MoveKind::Feed, up(0.0), (0.0, -20.0, 15.0), lean(60.0)));
         moves.push(lift((0.0, -20.0, 15.0), 60.0, 40.0));
-        (moves.len() - 1, judged(moves, &t, Mode::Boundary, None))
+        (moves.len() - 1, judged(moves, &t, mode, None))
     };
-    let (at, named) = run(44.0);
-    assert_eq!(named, hit(at), "6.9 mm under the top of the wall");
-    assert_eq!(run(50.0).1, vec![], "no wall is left");
+    for mode in [Mode::Boundary, Mode::Envelope] {
+        let (at, named) = run(44.0, mode);
+        assert_eq!(named, hit(at), "{mode:?}: 6.9 mm under the top of the wall");
+        assert_eq!(run(50.0, mode).1, vec![], "{mode:?}: no wall is left");
+    }
 }
 
 /// A stack that stands in stock at the start is law (c)'s, but the stock past
