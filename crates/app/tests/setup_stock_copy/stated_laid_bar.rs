@@ -1,0 +1,180 @@
+//! #9264: the own stock of a setup is a laid round bar. The clip to it takes the
+//! shoulders at its sides away, and a later setup states them again. The post is
+//! held where the block stands out of the round, and only there.
+//!
+//! Provenance: the jobs of the issue, our own synthetic fixtures; no vendor
+//! material.
+//!
+//! Gate map (#9264): covers app::setup_stock_stated, app::posting,
+//! sim::stock_sim (laid_outline).
+
+use super::*;
+
+const H: f64 = std::f64::consts::FRAC_1_SQRT_2;
+
+/// The stock of one setup. The bar has its axis at Z10, and is 80 mm long.
+#[derive(Clone, Copy, Debug)]
+enum Own {
+    /// How wide, how high, and the Z of its bottom.
+    Block(f64, f64, f64),
+    /// A laid bar with this diameter.
+    Bar(f64),
+}
+use Own::{Bar, Block};
+
+impl Job {
+    /// The next setup on its own stock, 80 mm long in X or in Y.
+    fn lay(&mut self, name: &str, before: &str, own: Own, along_x: bool) {
+        self.h.execute(&self.world, CreateSetup::new(&self.world, Some(name), Some(before)).expect("setup"));
+        self.put(name, own, along_x);
+    }
+
+    fn put(&mut self, name: &str, own: Own, along_x: bool) {
+        self.h.execute(&self.world, ActivateSetup::new(&self.world, Some(name)).expect("activate"));
+        let (shape, at) = match own {
+            Block(wide, high, z) => {
+                let shape = if along_x { sized(80.0, wide, high) } else { sized(wide, 80.0, high) };
+                (shape, Location { pos: Point3::new(0.0, 0.0, z), ..Default::default() })
+            }
+            Bar(diameter) => {
+                let (pos, rot) = if along_x {
+                    (Point3::new(-40.0, 0.0, 10.0), [0.0, H, 0.0, H])
+                } else {
+                    (Point3::new(0.0, -40.0, 10.0), [-H, 0.0, 0.0, H])
+                };
+                (StockShape::Cylinder { diameter, height: 80.0 }, Location { pos, rot })
+            }
+        };
+        self.h.execute(&self.world, SetStock::new(&self.world, shape, at).expect("stock"));
+    }
+
+    /// Setup1 with a Face, each of `after` on its own stock, and a Drill in the
+    /// last setup.
+    fn chain(first: (f64, f64), after: &[Own], along_x: bool) -> Self {
+        let mut j = Self::new(FIRST);
+        j.put("Setup1", Block(first.0, first.1, 0.0), along_x);
+        j.face("Setup1", "Face1", first.1 - 2.0);
+        for (i, own) in after.iter().enumerate() {
+            j.lay(&format!("Setup{}", i + 2), &format!("Setup{}", i + 1), *own, along_x);
+        }
+        j.drill(&format!("Setup{}", after.len() + 1), "DrillLast", 20.0);
+        j
+    }
+
+    /// Holes from Z14.5 to Z6 at `xy`, with the rapids at Z `clearance`. The bar
+    /// stands to Z14.36 at Y9, so the feed starts over what is left of it.
+    fn drill_row(&mut self, setup: &str, name: &str, clearance: f64, xy: &[(f64, f64)]) {
+        self.h.execute(&self.world, ActivateSetup::new(&self.world, Some(setup)).expect("activate"));
+        let hole = |&(x, y): &(f64, f64)| Hole { xy: Point2::new(x, y), radius: 3.0, entry_z: 14.5, floor_z: 6.0, through: false, stepped: false };
+        let params = OpParams::Drill {
+            clearance_z: Height::fixed(clearance),
+            retract_z: None,
+            top_z: Height::fixed(14.5),
+            bottom_z: None,
+            cycle: CycleChoice::Drill,
+            peck: 0.0,
+            dwell: 0.0,
+            feed: 300.0,
+            plunge_feed: 90.0,
+            holes: xy.iter().map(hole).collect(),
+            cross: vec![],
+            break_through: None,
+            break_through_from: Default::default(),
+            picks: Default::default(),
+            deep_peck: None,
+        };
+        let op = CreateOperation::new(&self.world, name, DRILL, SrcRef::Entity("part".into()), params).expect("drill");
+        self.h.execute(&self.world, op);
+    }
+}
+
+/// Row 1 of the issue: the second Drill goes from X-20 to X20 at Y12 and Z15,
+/// through the shoulder of Setup3. The control states a block up to the axis.
+#[test]
+fn a_rapid_through_a_shoulder_that_is_stated_again_does_not_post() {
+    for (high, held) in [(20.0, true), (18.0, true), (10.0, false)] {
+        let mut j = Job::new(FIRST);
+        j.put("Setup1", Block(20.0, 30.0, 0.0), true);
+        j.face("Setup1", "Face1", 28.0);
+        j.lay("Setup2", "Setup1", Bar(20.0), true);
+        j.lay("Setup3", "Setup2", Block(20.0, high, 0.0), true);
+        j.lay("Setup4", "Setup3", Block(18.0, 10.0, 0.0), true);
+        j.drill_row("Setup4", "Drill1", 32.0, &[(-20.0, 12.0)]);
+        j.drill_row("Setup4", "Drill2", 15.0, &[(-20.0, 12.0), (20.0, 12.0)]);
+        let posted = j.post();
+        let lines = j.lines();
+        assert_eq!(lines.len(), usize::from(held), "{high} high: {lines:?}, post {posted:?}");
+        assert_eq!(posted.is_err(), held, "{high} high: {posted:?}");
+        assert!(lines.iter().all(|l| ["'Setup2'", "'Setup3'", "'Setup4'", "out from the round side"].iter().all(|s| l.contains(s))), "{lines:?}");
+    }
+}
+
+/// Setup2 is the bar, Setup3 states a block again, and Setup4 is small. A block
+/// that is inside the round lost nothing.
+#[test]
+fn a_block_that_is_stated_after_a_laid_bar_is_read_by_the_round() {
+    for along_x in [true, false] {
+        for (what, stated, last, held) in [
+            ("as high as the bar", Block(20.0, 20.0, 0.0), Block(18.0, 10.0, 0.0), true),
+            ("1 mm over the bar", Block(20.0, 21.0, 0.0), Block(18.0, 10.0, 0.0), true),
+            ("up to the axis", Block(20.0, 10.0, 0.0), Block(18.0, 10.0, 0.0), false),
+            ("the same bar", Bar(20.0), Block(18.0, 10.0, 0.0), false),
+            ("a thinner bar", Bar(16.0), Block(14.0, 10.0, 0.0), false),
+            ("a narrow block in the round", Block(8.0, 19.0, 0.0), Block(6.0, 10.0, 0.0), false),
+            ("a narrow block out of the round", Block(8.0, 19.5, 0.0), Block(6.0, 10.0, 0.0), true),
+            ("a later stock over the lost shoulders", Block(20.0, 30.0, 0.0), Block(20.0, 10.0, 18.0), true),
+            ("a later stock over the bar", Block(20.0, 30.0, 0.0), Block(20.0, 10.0, 21.0), true),
+            ("a later stock from under the lost part", Block(18.0, 30.0, 0.0), Block(20.0, 16.0, 14.0), false),
+            ("a later stock from over its start", Block(18.0, 30.0, 0.0), Block(20.0, 15.0, 15.0), true),
+        ] {
+            let j = Job::chain((20.0, 30.0), &[Bar(20.0), stated, last], along_x);
+            assert_eq!(j.lines().len(), usize::from(held), "{what}, along X {along_x}: {:?}", j.lines());
+        }
+    }
+}
+
+/// The later stock is the bar: the material under its round underside is in no
+/// check of that setup.
+#[test]
+fn a_block_that_is_lost_under_a_later_laid_bar_is_held() {
+    for along_x in [true, false] {
+        for (what, first, after, held) in [
+            ("a block past Setup1", 8.0, vec![Block(20.0, 30.0, 0.0), Bar(20.0)], true),
+            ("the same bar past Setup1", 8.0, vec![Bar(20.0), Bar(20.0)], false),
+            ("a block in the round, past Setup1", 8.0, vec![Block(8.0, 19.0, 1.0), Bar(20.0)], false),
+            ("over a low block, under the axis", 30.0, vec![Block(20.0, 5.0, 0.0), Block(20.0, 30.0, 0.0), Bar(20.0)], true),
+            ("over a low block, from the axis", 30.0, vec![Block(20.0, 10.0, 0.0), Block(20.0, 30.0, 0.0), Bar(20.0)], false),
+            ("the same bar, over a low block", 30.0, vec![Block(20.0, 5.0, 0.0), Bar(20.0), Bar(20.0)], false),
+            ("a bar after a bar", 30.0, vec![Bar(20.0), Block(20.0, 30.0, 0.0), Bar(20.0)], false),
+        ] {
+            let j = Job::chain((20.0, first), &after, along_x);
+            assert_eq!(j.lines().len(), usize::from(held), "{what}, along X {along_x}: {:?}", j.lines());
+            assert!(j.lines().iter().all(|l| l.contains("starts over a part of that material")), "{what}: {:?}", j.lines());
+        }
+    }
+}
+
+/// The lower stock is a model with a step in its top, 10 mm lower for Y over 5.
+/// The simulation does not clip to a model, so the shoulder is still there and
+/// the rapid is refused: this clause has nothing to add.
+#[test]
+fn a_stepped_model_between_takes_no_shoulder_away() {
+    let step = |y: (f64, f64), top: f64| cube(Point3::new(-40.0, y.0, 0.0), Point3::new(40.0, y.1, top)).facets.to_vec();
+    let facets: Vec<Triangle> = step((-10.0, 5.0), 20.0).into_iter().chain(step((5.0, 10.0), 10.0)).collect();
+    for face in [None, Some(19.0)] {
+        let mut j = Job::new(FIRST);
+        j.put("Setup1", Block(20.0, 30.0, 0.0), true);
+        j.face("Setup1", "Face1", 28.0);
+        j.h.execute(&j.world, ImportModel::from_mesh("blank", Mesh { facets: facets.clone().into(), solids: Default::default() }));
+        j.own("Setup2", "Setup1", StockShape::FromModel { source: "blank".into() }, 0.0);
+        if let Some(cut) = face {
+            j.face("Setup2", "Face2", cut);
+        }
+        j.lay("Setup3", "Setup2", Block(20.0, 20.0, 0.0), true);
+        j.lay("Setup4", "Setup3", Block(18.0, 10.0, 0.0), true);
+        j.drill_row("Setup4", "Drill1", 32.0, &[(-20.0, 12.0)]);
+        j.drill_row("Setup4", "Drill2", 15.0, &[(-20.0, 12.0), (20.0, 12.0)]);
+        let why = j.post().expect_err("the shoulder of Setup3 is in the way");
+        assert!(why.contains("Drill2") && why.contains("into stock that the setup before leaves standing"), "{face:?}: {why}");
+    }
+}
