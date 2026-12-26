@@ -28,15 +28,37 @@ pub(super) fn ring_levels(p: &CircularParams, k: usize, rho: f64) -> Result<Vec<
         }
         return Ok(zs);
     }
-    // The original Auto ladder: the outer neighbor's floor is itself
-    // a level of each inner vault band. Drop air levels at the rim.
+    // Auto keeps the outer neighbor's floor as a level of each inner
+    // vault band (#2004). That floor is not the first cut: the core
+    // inside the outer ring still stands at Top Z, so the band steps
+    // down to the floor (#9237). Drop air levels at the rim.
     let zs = if !p.vault || k == 0 {
         cut_levels_for(p.top_z, a, floor, p.stepdown)?
     } else {
         let prev = p.bowl_z((rho + p.stepover + r).min(p.radius));
-        levels_from(prev, floor, ladder_stepdown(a, prev, floor, p.stepdown))?
+        let mut zs = steps_down_to(p, prev)?;
+        let below = levels_from(prev, floor, ladder_stepdown(a, prev, floor, p.stepdown))?;
+        if let (Some(&last), Some(&first)) = (zs.last(), below.first()) {
+            let tol = 1e-9 * p.top_z.abs().max(1.0);
+            if (last - first).abs() <= tol {
+                zs.pop();
+            }
+        }
+        zs.extend(below);
+        zs
     };
     Ok(if p.vault && !over { under_top(zs, p.top_z) } else { zs })
+}
+
+/// Planes from Top Z down to `opening`, `opening` included. Empty when
+/// Top Z is not above that plane. Stock over Top Z stays on the rim
+/// ladder (`cut_levels_for`); this span is the core the outer ring left.
+fn steps_down_to(p: &CircularParams, opening: f64) -> Result<Vec<f64>, GenError> {
+    if p.top_z <= opening {
+        return Ok(Vec::new());
+    }
+    let a = &p.links.approach;
+    cut_levels(p.top_z, opening, ladder_stepdown(a, p.top_z, opening, p.stepdown))
 }
 
 /// An inner vault ring's ladder: the plane `top` (the previous ring's

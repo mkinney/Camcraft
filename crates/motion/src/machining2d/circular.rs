@@ -236,12 +236,27 @@ pub fn circular_picked(_region: &Region, p: &CircularParams, picks: &CircularPic
     // any hop whose configured plane lies inside that stock.
     let retract = p.retract_z.filter(|&z| !forced || z >= top);
     let mut motion = Motion::new(p.clearance_z, retract, p.feed, p.plunge_feed);
-    if p.entry != Entry3D::Plunge {
+    // #9237: every Auto vault ring now starts near Top Z, so a helix whose
+    // diameter exceeds the stepover crosses the next ring's helix. Feed
+    // that entry straight down. A helix that fits the gap keeps its arc,
+    // with the turn capped at one stepdown.
+    let wide_helix = !forced && p.vault && p.entry == Entry3D::Helix && p.helix_radius * 2.0 > p.stepover;
+    if p.entry != Entry3D::Plunge && !wide_helix {
         motion = motion
             .with_entry(p.entry, p.helix_radius)
             .with_arc_radius(p.tool_diameter);
     }
     let mut links = p.links;
+    if !forced && p.vault && p.entry == Entry3D::Helix && !wide_helix {
+        let cap = p.stepdown;
+        if !(links.helix_pitch > 0.0 && links.helix_pitch <= cap) {
+            links.helix_pitch = cap;
+        }
+        if !(links.approach.entry_pitch(p.helix_radius) > 0.0 && links.approach.entry_pitch(p.helix_radius) <= cap) {
+            links.approach.helix_angle = 0.0;
+            links.approach.helix_pitch = cap;
+        }
+    }
     if p.entry == Entry3D::Ramp {
         // #1807: start just above the remaining material, including stock
         // carried over Top Z; retain a smaller configured entry gap.
@@ -261,6 +276,11 @@ pub fn circular_picked(_region: &Region, p: &CircularParams, picks: &CircularPic
     let mut flown = Descents::default();
 
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
+    if wide_helix {
+        b.note_once(
+            "entry: a helix wider than the stepover crosses the next ring once every ring steps from Top Z - fed straight down",
+        );
+    }
     if retract != p.retract_z && links.level != Link::Clearance {
         b.note("Circular: links that need a lift use clearance because the retract plane is inside the stock");
     }
