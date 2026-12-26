@@ -106,6 +106,71 @@ fn a_hop_over_the_edge_at_the_first_place_is_read_whole_at_the_next_one() {
     assert!(!along_the_edge((24.0, 26.0), 12.0, None), "the slot is wider than the holder at each copy");
 }
 
+/// #9270: a block of 100 x 40 x 30, and "Drill1" with a 14 mm holder that hops at `y` and `hop_z` over the floor of "Slot" (`width`
+/// wide about `y`, down to Z10). The two have a folder each, with 3 copies `apart` along Y-. Copy 3 is as far away as the block is
+/// wide, so it has a block of its own, and copy 2 stands between the two. `off`: copy 2 of "Slot" is off. `faced`: a Face over the
+/// first block, down to Z10. What the post says, or the refusal of "Drill1".
+fn between_two_blocks(setup: &str, (y, width, hop_z): (f64, f64, f64), apart: f64, off: bool, faced: bool) -> Result<(), String> {
+    let mut d = Doc::new(30.0, None);
+    d.activate(setup);
+    if faced {
+        let mut face = camcraft_app::operation::seed_params(camcraft_app::operation::OpType::Face.ordinal());
+        if let OpParams::Face { clearance_z, cut_z, top_z, stepdown, stepover, .. } = &mut face {
+            (*clearance_z, *cut_z, *top_z, *stepdown, *stepover) = (Height::fixed(55.0), Height::fixed(10.0), Some(Height::fixed(30.0)), Some(4.0), 2.4);
+        }
+        d.add("Face", "Mill", SrcRef::Stock, face);
+    }
+    let mut slot = super::super::declared_over_9073::channel();
+    if let OpParams::Slot { a, b, width: w, .. } = &mut slot {
+        (*a, *b, *w) = (Point2::new(-45.0, y), Point2::new(45.0, y), width);
+    }
+    d.add("Slot", "Mill", SrcRef::Stock, slot);
+    let w = &d.world;
+    let tool = Tool { diameter: 6.0, flute_len: 8.0, shank_d: 6.0, shank_len: 4.0, holder_d: 14.0, holder_len: 25.0, ..catalog_tool("DR-0600") };
+    d.history.execute(w, AddTool::new(w, "Drill", tool).expect("tool"));
+    d.add("Drill1", "Drill", SrcRef::Entity("part".into()), drill(y, hop_z, 3.0));
+    let w = &d.world;
+    let kind = PatternKind::Linear { dir: [0.0, -1.0, 0.0], count: 3, spacing: apart };
+    for member in ["Slot", "Drill1"] {
+        d.history.execute(w, CreatePatternFolder::new(w, &kind, Default::default(), &[member.to_owned()]).expect("folder"));
+    }
+    if off {
+        let key = folder_of_member(w, "Slot").expect("a folder").0;
+        d.history.execute(w, SetPatternInstanceEnabled::new(w, &key, 2, false).expect("copy"));
+    }
+    d.generate("Slot");
+    let made = camcraft_app::commands::GenerateOperation::new(&d.world, "Drill1").map_err(|e| e.to_string())?;
+    d.history.execute(&d.world, made);
+    posting::post_setup_unwritten(&d.world).map(|_| ()).map_err(|e| format!("{e:?}"))
+}
+
+/// The slot leaves Y-40 to Y-20 of the second block, where copy 2 of the drill has its holes: it goes at rapid into Z30.
+#[test]
+fn a_copy_on_two_touching_blocks_reads_the_second_one() {
+    for setup in ["Setup1", "Setup2"] {
+        let why = between_two_blocks(setup, (-10.0, 20.0, 12.0), 20.0, true, false).expect_err(setup);
+        assert!(why.contains("copy 2 of pattern folder 'Pattern2' is not cut as the first one") && why.contains("would cross uncut stock"), "{setup}: {why}");
+        between_two_blocks(setup, (-10.0, 20.0, 12.0), 20.0, false, false).unwrap_or_else(|e| panic!("{setup}, the slot at each copy: {e}"));
+    }
+}
+
+/// The Face proves one height for the part of the first block that copy 2 sees. That is no proof for the second block.
+#[test]
+fn a_face_over_the_first_block_does_not_lower_the_second_one() {
+    for setup in ["Setup1", "Setup2"] {
+        let why = between_two_blocks(setup, (-10.0, 20.0, 12.0), 20.0, true, true).expect_err(setup);
+        assert!(why.contains("below the stock top Z 30.000") && why.contains("one of the 3 copies"), "{setup}: the Face is not at copies 2 and 3: {why}");
+    }
+}
+
+/// The blocks are 20 mm apart, and copy 2 hops between them: there is air.
+#[test]
+fn a_copy_between_two_blocks_that_do_not_touch_is_clear() {
+    for setup in ["Setup1", "Setup2"] {
+        between_two_blocks(setup, (0.0, 20.0, 12.0), 30.0, true, false).unwrap_or_else(|e| panic!("{setup}: {e}"));
+    }
+}
+
 /// The holder of a tilted path can be lower at a copy. The post writes no such path at a copy, so the job is held.
 #[test]
 fn a_tilted_path_in_a_folder_is_held() {

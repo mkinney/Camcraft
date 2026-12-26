@@ -16,7 +16,8 @@
 //!   they count as not there.
 //!
 //! The raw stock of a copy is the raw stock of the first one. On one plate
-//! (a shift inside the stock) nothing stands past the edge of the plate.
+//! (a shift inside the stock) nothing stands past the edge of the plate but the
+//! block of another copy (`rest::plate`).
 //!
 //! Provenance: our own document model of the pattern folders (#3012).
 
@@ -28,6 +29,7 @@ use flecs_ecs::prelude::World;
 use super::ahead::Ahead;
 use super::stock_state::load_moves;
 use super::across::{Chain, Segment, carried_block, chain_of};
+use super::plate::Plate;
 use crate::cl::{Toolpath, transform::translate};
 use crate::geometry::Point3;
 use crate::pattern_folder::{enabled_offsets, folders};
@@ -84,11 +86,14 @@ impl Placing {
     /// The number of the first copy that `a` does not cut as it cuts the first one; `turns` lead from its setup to the one of
     /// the operation.
     fn lacks(&self, a: &Ahead, turns: &[CarryTurn]) -> Option<u32> {
-        if self.with(a) {
-            return None;
-        }
-        let places: Vec<V> = self.places(a).into_iter().map(|s| turned(turns, s)).collect();
-        self.own.iter().find(|(_, c)| !places.iter().any(|s| near(*s, *c))).map(|(n, _)| *n)
+        self.lacking(a, turns).next()
+    }
+
+    /// The number of each such copy.
+    fn lacking(&self, a: &Ahead, turns: &[CarryTurn]) -> impl Iterator<Item = u32> {
+        let with = self.with(a);
+        let places: Vec<V> = if with { Vec::new() } else { self.places(a).into_iter().map(|s| turned(turns, s)).collect() };
+        self.own.iter().filter(move |(_, c)| !with && !places.iter().any(|s| near(*s, *c))).map(|(n, _)| *n)
     }
 
     /// `a` is in the same folder: it cuts each copy before the operation does.
@@ -169,33 +174,6 @@ pub(super) fn reach(a: &Ahead, turns: &[CarryTurn]) -> Option<[f64; 4]> {
         out = [out[0].min(q.x), out[1].max(q.x), out[2].min(q.y), out[3].max(q.y)];
     }
     out.iter().all(|v| v.is_finite()).then_some(out)
-}
-
-/// One plate holds the first place and the copy at `at`: nothing stands past its edge.
-#[derive(Clone, Copy)]
-pub(super) struct Plate {
-    pub(super) at: V,
-    /// x0, x1, y0, y1 of the plate.
-    block: [f64; 4],
-    pub(super) bottom: f64,
-}
-
-impl Plate {
-    /// The part of the plate that this copy sees in the plate of the first one.
-    pub(super) fn shared(&self) -> (f64, f64, f64, f64) {
-        let [x0, x1, y0, y1] = self.block;
-        (x0.max(x0 - self.at[0]), x1.min(x1 - self.at[0]), y0.max(y0 - self.at[1]), y1.min(y1 - self.at[1]))
-    }
-
-    /// The copy at the first place.
-    pub(super) fn is_first(&self) -> bool {
-        near(self.at, [0.0; 3])
-    }
-
-    /// Its numbers, for a key.
-    pub(super) fn numbers(&self) -> impl Iterator<Item = f64> {
-        self.at.into_iter().chain(self.block).chain([self.bottom])
-    }
 }
 
 /// The program ahead as an operation may count on it.
@@ -297,9 +275,7 @@ fn seen_by_each(world: &World, p: &Placing, chain: &Chain) -> Result<Option<Vec<
         if !met {
             return Ok(None);
         }
-        // Two blocks beside each other are at least one block apart along an axis: a shorter shift stays on one plate.
-        let one_plate = square && c[0].abs() < block[1] - block[0] - SAME && c[1].abs() < block[3] - block[2] - SAME;
-        out.push((Chain { segments }, one_plate.then_some(Plate { at: *c, block, bottom: lo.z })));
+        out.push((Chain { segments }, square.then(|| Plate::of(*c, &p.own, block, lo.z)).flatten()));
     }
     Ok(Some(out))
 }
@@ -317,7 +293,7 @@ pub(super) fn term(world: &World, name: &str, chain: &Chain) -> Option<u64> {
         h.write(b"declared-at-each-copy");
         crate::operation::write_setup_stock(world, Some(&setup), &mut h)?;
     }
-    h.write(b"camcraft-pattern-copies-9212");
+    h.write(b"camcraft-pattern-copies-9270");
     let put = |places: &mut dyn Iterator<Item = V>, h: &mut std::hash::DefaultHasher| {
         let all: Vec<V> = places.collect();
         h.write_usize(all.len());
@@ -344,6 +320,15 @@ pub struct CopyGap {
     pub advice: String,
     /// The cut counts as not there.
     pub dropped: bool,
+}
+
+/// The only copy that is not cut as the first one by the operations ahead; none when there are more.
+fn only_gap(world: &World, name: &str, setup: Option<&str>, p: &Placing) -> Option<u32> {
+    let chain = chain_of(world, name, setup, false).ok()?;
+    let turns = turns_after(&chain);
+    let each = chain.segments.iter().zip(&turns).flat_map(|(s, t)| s.ops.iter().filter(|a| a.cut).flat_map(move |a| p.lacking(a, t).take(2)));
+    let gaps: HashSet<u32> = each.collect();
+    gaps.iter().next().copied().filter(|_| gaps.len() == 1)
 }
 
 /// The folder of `name`, the first copy that does not have all that is cut ahead, and the operation whose cut it has not in
@@ -379,7 +364,10 @@ pub fn copy_gap(world: &World, name: &str, setup: Option<&str>) -> Option<CopyGa
         let what = match super::pilots::copy_without_hole(world, name, setup, &p) {
             Some(n) => format!("copy {n} of pattern folder '{folder}' has no hole there"),
             None if copies == 1 => format!("copy {n} of pattern folder '{folder}' is not cut as the first place"),
-            None => format!("one of the {copies} copies of pattern folder '{folder}' is not cut as the first one"),
+            None => {
+                let which = only_gap(world, name, setup, &p).map_or_else(|| format!("one of the {copies} copies"), |n| format!("copy {n}"));
+                format!("{which} of pattern folder '{folder}' is not cut as the first one")
+            }
         };
         (what, "the holes and the stock ahead count only where each copy has them".to_owned())
     };

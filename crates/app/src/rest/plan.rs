@@ -8,6 +8,7 @@ use super::ahead::Ahead;
 use super::copies::{Credited, V, credited, shifts};
 use super::declared_over::DeclaredOver;
 use super::declared_past::DeclaredPast;
+use super::plate::Plate;
 use super::stock_state::{self, Source};
 use super::{PriorPlan, atoms, carried_cache, highest, nose_tips, setup_sure, sources, staged};
 use crate::stock_sim::{self, CarryTurn, Dexel, SimOp, carry::Held};
@@ -37,7 +38,7 @@ pub fn prior_plan(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -
             let mut copies = Vec::with_capacity(seen.len());
             for (chain, plate) in seen {
                 let plan = seen_plan(world, setup, min_r, chain, at)?;
-                let box_xy = plan.box_xy.map(|b| plate.map_or(b, |p| p.shared()));
+                let box_xy = plan.box_xy.map(|b| plate.as_ref().map_or(b, Plate::bounds));
                 copies.push(PriorPlan { box_xy, plate, in_folder: true, ..plan }.proved());
             }
             let bare = Chain { segments: common.segments.iter().map(|s| Segment { setup: s.setup.clone(), turn: s.turn, ops: Vec::new() }).collect() };
