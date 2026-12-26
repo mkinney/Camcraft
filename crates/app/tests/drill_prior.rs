@@ -42,6 +42,9 @@ mod low_hop_corner_9059;
 // #9059: the wall under the hop was cut down in an earlier setup.
 #[path = "drill_prior/low_hop_carried_9059.rs"]
 mod low_hop_carried_9059;
+// #9059: a thin rib of an earlier setup, beside the block that the setup declares.
+#[path = "drill_prior/low_hop_rib_9059.rs"]
+mod low_hop_rib_9059;
 // #7436: a drill on a stock-only setup reads the stock through an earlier Face.
 #[path = "drill_prior/r_plane_stock_source.rs"]
 mod r_plane_stock_source;
