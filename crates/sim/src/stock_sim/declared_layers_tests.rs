@@ -50,3 +50,78 @@ fn a_hollow_under_a_cut_leg_is_a_gap() {
     let top = |x: f64| filled.top_at(filled.col(crate::geo2d::Point2::new(x, 0.25)).expect("on the grid"));
     assert_eq!([top(3.25), top(-7.25)], [20.0, 10.0]);
 }
+
+fn stack(spans: &[(f64, f64)]) -> Vec<Triangle> {
+    spans.iter().flat_map(|(a, b)| slab(-10.0, 10.0, *a, *b)).collect()
+}
+
+/// #9245: each of these models fills Z0 to Z30, however its shells overlap.
+#[test]
+fn shells_that_overlap_leave_no_hollow() {
+    for (what, spans) in [
+        ("one box", &[(0.0, 30.0)][..]),
+        ("three that touch", &[(20.0, 30.0), (10.0, 20.0), (0.0, 10.0)]),
+        ("two that overlap", &[(12.0, 30.0), (0.0, 18.0)]),
+        ("one in the other", &[(0.0, 30.0), (12.0, 18.0)]),
+        ("three in a chain", &[(20.0, 30.0), (5.0, 25.0), (0.0, 10.0)]),
+        ("a chain with tops at one height", &[(20.0, 30.0), (5.0, 30.0), (0.0, 10.0)]),
+    ] {
+        // X3 is in a facet, and at X0.3 the two facets of each top meet.
+        for x in [3.0, 0.3] {
+            assert_eq!(at(&stack(spans), &lying_channel(), x), Some(20.0), "{what} at X{x}");
+        }
+    }
+}
+
+/// #9245: a true hollow stays one. The facets are in another order, so the two
+/// meshes are not equal one by one and the shells are counted.
+#[test]
+fn a_hollow_of_the_declared_model_stays_a_hollow() {
+    let legs = lying_channel();
+    let turned: Vec<Triangle> = legs.iter().rev().copied().collect();
+    for x in [3.0, -7.0, 0.3] {
+        assert_eq!(at(&turned, &legs, x), Some(f64::NEG_INFINITY), "X{x}");
+    }
+    let apart = stack(&[(20.0, 30.0), (0.0, 10.0)]);
+    assert_eq!(at(&apart, &legs, 3.0), Some(f64::NEG_INFINITY), "two legs with no wall");
+}
+
+/// #9245: a mesh that is not closed has no layers to count. It is solid from its
+/// highest to its lowest surface, but not where it is the carried mesh itself.
+#[test]
+fn a_torn_model_is_solid() {
+    let torn: Vec<Triangle> = [(20.0, 30.0), (0.0, 10.0)]
+        .iter()
+        // Without one facet of the side at X-10.
+        .flat_map(|(a, b)| {
+            let mut leg = slab(-10.0, 10.0, *a, *b);
+            let side = leg.iter().position(|f| [f.a, f.b, f.c].iter().all(|p| p.x < -9.0)).expect("a side");
+            leg.remove(side);
+            leg
+        })
+        .collect();
+    assert_eq!(at(&torn, &lying_channel(), 3.0), Some(20.0));
+    assert_eq!(at(&torn, &torn, 3.0), Some(f64::NEG_INFINITY), "the same mesh");
+}
+
+/// #9245: one closed shell whose surfaces do not go in and out in turn: all from
+/// the highest to the lowest one is solid.
+#[test]
+fn a_shell_that_crosses_itself_is_solid() {
+    // A strip that is wound two times: Z30 to 5 and Z25 to 0, joined at X20.
+    let ring = [(-10.0, 30.0), (-10.0, 5.0), (20.0, 5.0), (20.0, 25.0), (-9.0, 25.0), (-9.0, 0.0), (21.0, 0.0), (21.0, 30.0)];
+    let mut mesh = Vec::new();
+    for (i, (x, z)) in ring.iter().enumerate() {
+        let (u, w) = ring[(i + 1) % ring.len()];
+        let [a, b, c, d] = [(*x, -10.0, *z), (u, -10.0, w), (u, 10.0, w), (*x, 10.0, *z)].map(|(x, y, z)| Point3::new(x, y, z));
+        mesh.extend([Triangle::new(a, b, c), Triangle::new(a, c, d)]);
+    }
+    // The two ends, as fans: their area is not read, only their edges.
+    for i in 1..ring.len() - 1 {
+        let end = |y: f64, k: usize| Point3::new(ring[k].0, y, ring[k].1);
+        mesh.push(Triangle::new(end(-10.0, 0), end(-10.0, i + 1), end(-10.0, i)));
+        mesh.push(Triangle::new(end(10.0, 0), end(10.0, i), end(10.0, i + 1)));
+    }
+    assert!(crate::stock_sim::declared_shells::shells(&mesh).open.is_empty(), "closed");
+    assert_eq!(at(&mesh, &lying_channel(), 3.0), Some(20.0));
+}

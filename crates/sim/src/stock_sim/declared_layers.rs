@@ -10,8 +10,14 @@
 //!   can meet two surfaces of one side: the layer then takes the two in, and
 //!   the neighbours of the column answer for the other side of that rim.
 //! - **A convex stock has one layer.** Nothing is read for it.
+//! - **Each closed shell of the declared stock is read alone** (#9245,
+//!   `declared_shells`). In one list, the surfaces of shells that overlap give a
+//!   hollow that is not there, and the material in it is missed. Where the
+//!   surfaces of a shell cannot be counted, all from its highest to its lowest
+//!   surface is material: that is the strict side.
 
 use super::declared_gaps::{UNDER, crossings};
+use super::declared_shells::shells;
 use crate::geometry::{Point3, Triangle};
 
 /// The most facets that [`is_convex`] compares, each with all the points.
@@ -24,18 +30,53 @@ pub(super) fn uncovered_tops(declared: &[Triangle], carried: &[Triangle], xs: &[
     if is_convex(carried) {
         return None;
     }
-    let (want, have) = (layers(declared, xs, ys), layers(carried, xs, ys));
     let mut out = vec![f64::NEG_INFINITY; xs.len() * ys.len()];
-    let mut c = 0;
-    for column in want.chunk_by(|a, b| a.0 == b.0) {
-        let Some(k) = column.first().map(|l| l.0) else { continue };
-        c += have[c..].partition_point(|l| l.0 < k);
-        let held = &have[c..c + have[c..].partition_point(|l| l.0 == k)];
-        if let Some(top) = column.iter().find_map(|l| past(l.1, l.2, held)) {
-            out[k] = top;
+    if is_same(declared, carried) {
+        return Some(out);
+    }
+    let have = layers(carried, xs, ys);
+    let mut cover = |want: &[Layer]| {
+        let mut c = 0;
+        for column in want.chunk_by(|a, b| a.0 == b.0) {
+            let Some(k) = column.first().map(|l| l.0) else { continue };
+            c += have[c..].partition_point(|l| l.0 < k);
+            let held = &have[c..c + have[c..].partition_point(|l| l.0 == k)];
+            if let Some(top) = column.iter().find_map(|l| past(l.1, l.2, held)) {
+                out[k] = out[k].max(top);
+            }
+        }
+    };
+    let parts = shells(declared);
+    for shell in &parts.closed {
+        cover(&shell_layers(shell, xs, ys, true));
+    }
+    cover(&shell_layers(&parts.open, xs, ys, false));
+    Some(out)
+}
+
+/// Are the two the same facets, one by one?
+fn is_same(a: &[Triangle], b: &[Triangle]) -> bool {
+    let near = |p: Point3, q: Point3| sub(p, q).iter().all(|d| d.abs() <= UNDER);
+    a.len() == b.len() && a.iter().zip(b).all(|(f, g)| near(f.a, g.a) && near(f.b, g.b) && near(f.c, g.c))
+}
+
+/// The solid layers of one part of a declared stock, by column, and the highest
+/// first. A column that does not go in and out in turn is one layer, and so is
+/// each column of a part that is not `closed`.
+fn shell_layers(facets: &[Triangle], xs: &[f64], ys: &[f64], closed: bool) -> Vec<Layer> {
+    let met = surfaces(facets, xs, ys);
+    let mut out: Vec<Layer> = Vec::new();
+    for column in met.chunk_by(|a, b| a.0 == b.0) {
+        // The facets on the two sides of an edge are one surface.
+        let mut turns = column.to_vec();
+        turns.dedup_by(|b, a| a.2 == b.2 && a.1 - b.1 <= UNDER);
+        if closed && turns.len() % 2 == 0 && turns.iter().enumerate().all(|(i, t)| t.2 == (i % 2 == 0)) {
+            out.extend(turns.chunks_exact(2).map(|t| (t[0].0, t[0].1, t[1].1)));
+        } else if let (Some(top), Some(bottom)) = (column.first(), column.last()) {
+            out.push((top.0, top.1, bottom.1));
         }
     }
-    Some(out)
+    out
 }
 
 /// The top of the highest part of the layer from `top` down to `bottom` that is
@@ -53,8 +94,9 @@ fn past(mut top: f64, bottom: f64, held: &[Layer]) -> Option<f64> {
 /// A column, and the top and the bottom of one solid layer in it.
 type Layer = (usize, f64, f64);
 
-/// The solid layers of `facets`, by column, and the highest first.
-fn layers(facets: &[Triangle], xs: &[f64], ys: &[f64]) -> Vec<Layer> {
+/// The surfaces of `facets` in each column, the highest first: the column, the Z,
+/// and if the surface faces up.
+fn surfaces(facets: &[Triangle], xs: &[f64], ys: &[f64]) -> Vec<(usize, f64, bool)> {
     // The facets of a mesh that is inside out face the other way.
     let origin = Point3::new(0.0, 0.0, 0.0);
     let volume: f64 = facets.iter().map(|f| dot(cross(sub(f.a, origin), sub(f.b, origin)), sub(f.c, origin))).sum();
@@ -62,9 +104,15 @@ fn layers(facets: &[Triangle], xs: &[f64], ys: &[f64]) -> Vec<Layer> {
     crossings(facets, xs, ys, |k, z, up| met.push((k, z, up == (volume >= 0.0))));
     // At one height, a layer closes before the next one opens.
     met.sort_unstable_by(|a, b| a.0.cmp(&b.0).then(b.1.total_cmp(&a.1)).then(a.2.cmp(&b.2)));
+    met
+}
+
+/// The solid layers of the carried stock `facets`, by column, and the highest
+/// first.
+fn layers(facets: &[Triangle], xs: &[f64], ys: &[f64]) -> Vec<Layer> {
     let mut out: Vec<Layer> = Vec::new();
     let mut open: Option<(usize, f64)> = None;
-    for (k, z, up) in met {
+    for (k, z, up) in surfaces(facets, xs, ys) {
         match open {
             // A layer without an underside is no layer.
             _ if up && open.is_none_or(|(at, _)| at != k) => open = Some((k, z)),

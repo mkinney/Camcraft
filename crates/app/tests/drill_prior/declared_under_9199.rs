@@ -177,12 +177,16 @@ fn a_middle_block_under_a_carried_model_holds_the_post() {
     held("a block under the step", &d, "Setup2");
 }
 
+/// The channel of [`from_channel`], in the frame of Setup1.
+pub(super) fn channel_mesh() -> Mesh {
+    let outline = [(-50.0, 0.0), (50.0, 0.0), (50.0, 30.0), (20.0, 30.0), (20.0, 10.0), (-20.0, 10.0), (-20.0, 30.0), (-50.0, 30.0)];
+    extruded(&outline, &[[0, 1, 4], [0, 4, 5], [0, 5, 7], [5, 6, 7], [1, 2, 4], [2, 3, 4]])
+}
+
 /// Setup1 with a channel: two legs to Z30 and a floor of 10 mm between them. It
 /// cuts the leg at X-50 down to Z10 at Y5 to Y20. Setup2 is active.
-fn from_channel() -> Doc {
-    let outline = [(-50.0, 0.0), (50.0, 0.0), (50.0, 30.0), (20.0, 30.0), (20.0, 10.0), (-20.0, 10.0), (-20.0, 30.0), (-50.0, 30.0)];
-    let mesh = extruded(&outline, &[[0, 1, 4], [0, 4, 5], [0, 5, 7], [5, 6, 7], [1, 2, 4], [2, 3, 4]]);
-    let mut d = Doc::carrying(Some(mesh), StockShape::FromModel { source: "blank".into() }, Location::default());
+pub(super) fn from_channel() -> Doc {
+    let mut d = Doc::carrying(Some(channel_mesh()), StockShape::FromModel { source: "blank".into() }, Location::default());
     d.activate("Setup1");
     // The model is the raw stock, and not the finished part.
     let w = &d.world;
@@ -199,12 +203,12 @@ fn from_channel() -> Doc {
 /// The active setup `name` turned side-on: X is the old Z - 15, and Z is 15 less
 /// the old X. The channel lies between the legs at Z-5 to Z35. The holder of the
 /// disc starts at Z19 and goes 5 mm into it.
-fn lay(d: &mut Doc, name: &str) {
+pub(super) fn lay(d: &mut Doc, name: &str) {
     let w = &d.world;
     d.history.execute(w, AlignPartToSetup::angles(w, name, [0.0, 90.0, 0.0]).expect("turn"));
 }
 
-fn disc_beside_the_channel(d: &mut Doc) {
+pub(super) fn disc_beside_the_channel(d: &mut Doc) {
     let mut p = disc_at(12.0, 28.0);
     if let OpParams::Circular { clearance_z, retract_z, top_z, bottom_z, .. } = &mut p {
         (*clearance_z, *retract_z) = (Height::fixed(80.0), Some(Height::fixed(11.0)));
