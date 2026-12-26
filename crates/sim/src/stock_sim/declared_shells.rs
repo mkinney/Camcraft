@@ -7,6 +7,8 @@
 //! - **An edge joins two facets** when they are the only two on it and run along
 //!   it in opposite directions. An edge with more facets is where two shells
 //!   touch: it joins none, and each shell holds together through its other edges.
+//!   Two closed shells that share a whole face do not: no edge of that face
+//!   joins, so the two are read as not closed. That is the strict side.
 //! - **What is not closed is kept apart.** A torn mesh, or one whose facets do
 //!   not meet at equal corners, has no inside that a count can tell.
 

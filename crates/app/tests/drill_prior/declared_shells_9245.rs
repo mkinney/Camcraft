@@ -56,6 +56,27 @@ fn a_holder_in_a_declared_model_of_shells_that_overlap_holds_the_post() {
     }
 }
 
+/// A body with no face where it sits in another body, and one body with an open
+/// end: the material goes on to the missing face, so the post is refused.
+#[test]
+fn a_holder_in_a_declared_model_with_an_open_end_holds_the_post() {
+    // One box without the two facets of the end at X`side`.
+    let open_at = |span: (f64, f64), side: f64| {
+        let mut b = boxes(&[span], 30.0);
+        b.retain(|f| [f.a, f.b, f.c].iter().any(|p| (p.x - side).abs() > 1e-9));
+        assert_eq!(b.len(), 10, "two facets at X{side}");
+        b
+    };
+    for (what, facets) in [
+        ("open at X25 in a closed box", [open_at((-50.0, 25.0), 25.0), boxes(&[(20.0, 50.0)], 30.0)].concat()),
+        ("open at X-25 in a closed box", [boxes(&[(-50.0, -20.0)], 30.0), open_at((-25.0, 50.0), -25.0)].concat()),
+        ("one box, open at X50", open_at((-50.0, 50.0), 50.0)),
+        ("one box, open at X-50", open_at((-50.0, 50.0), -50.0)),
+    ] {
+        refused(what, &job(facets));
+    }
+}
+
 /// The same open channel, as one shell and as two legs on a floor: the holder is
 /// in air, as with nothing declared.
 #[test]

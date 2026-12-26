@@ -15,6 +15,9 @@
 //!   hollow that is not there, and the material in it is missed. Where the
 //!   surfaces of a shell cannot be counted, all from its highest to its lowest
 //!   surface is material: that is the strict side.
+//! - **A part that is not closed can miss a surface.** A column that meets it is
+//!   solid from the highest to the lowest surface of the whole declared stock
+//!   there, or through all of that stock where these are at one height.
 
 use super::declared_gaps::{UNDER, crossings};
 use super::declared_shells::shells;
@@ -50,8 +53,28 @@ pub(super) fn uncovered_tops(declared: &[Triangle], carried: &[Triangle], xs: &[
     for shell in &parts.closed {
         cover(&shell_layers(shell, xs, ys, true));
     }
-    cover(&shell_layers(&parts.open, xs, ys, false));
+    let mut open = shell_layers(&parts.open, xs, ys, false);
+    close_open(&mut open, declared, xs, ys);
+    cover(&open);
     Some(out)
+}
+
+/// Makes each column of the part that is not closed solid from the highest to
+/// the lowest surface of the whole `declared` stock. The side that the part
+/// misses can lie in another body. One surface alone has no height: the column
+/// then goes through all of the declared stock.
+fn close_open(open: &mut [Layer], declared: &[Triangle], xs: &[f64], ys: &[f64]) {
+    if open.is_empty() {
+        return;
+    }
+    let met = surfaces(declared, xs, ys);
+    let zs = || declared.iter().flat_map(|f| [f.a.z, f.b.z, f.c.z]);
+    let (lo, hi) = (zs().fold(f64::INFINITY, f64::min), zs().fold(f64::NEG_INFINITY, f64::max));
+    for l in open {
+        let column = &met[met.partition_point(|m| m.0 < l.0)..met.partition_point(|m| m.0 <= l.0)];
+        let (Some(top), Some(bottom)) = (column.first(), column.last()) else { continue };
+        (l.1, l.2) = if top.1 - bottom.1 <= UNDER { (hi, lo) } else { (top.1, bottom.1) };
+    }
 }
 
 /// Are the two the same facets, one by one?

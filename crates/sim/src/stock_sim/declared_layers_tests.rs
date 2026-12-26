@@ -104,6 +104,30 @@ fn a_torn_model_is_solid() {
     assert_eq!(at(&torn, &torn, 3.0), Some(f64::NEG_INFINITY), "the same mesh");
 }
 
+/// #9245: a part that is not closed meets a column with one surface only where
+/// its top or its bottom is missing. That column is solid, with and without
+/// another body in it.
+#[test]
+fn a_missing_top_or_bottom_is_solid() {
+    // A leg without the two facets at the height `side`.
+    let open_at = |z0: f64, z1: f64, side: f64| {
+        let mut leg = slab(-10.0, 10.0, z0, z1);
+        leg.retain(|f| [f.a, f.b, f.c].iter().any(|p| (p.z - side).abs() > 1e-9));
+        assert_eq!(leg.len(), 10, "two facets at Z{side}");
+        leg
+    };
+    for (what, facets) in [
+        ("open at its top, in a closed body", [open_at(0.0, 18.0, 18.0), slab(-10.0, 10.0, 12.0, 30.0)].concat()),
+        ("open at its bottom, in a closed body", [open_at(12.0, 30.0, 12.0), slab(-10.0, 10.0, 0.0, 18.0)].concat()),
+        ("one body, open at its top", open_at(0.0, 30.0, 30.0)),
+        ("one body, open at its bottom", open_at(0.0, 30.0, 0.0)),
+    ] {
+        for x in [3.0, 0.3] {
+            assert_eq!(at(&facets, &lying_channel(), x), Some(20.0), "{what} at X{x}");
+        }
+    }
+}
+
 /// #9245: one closed shell whose surfaces do not go in and out in turn: all from
 /// the highest to the lowest one is solid.
 #[test]

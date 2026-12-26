@@ -21,6 +21,15 @@ to the lowest surface. It is taken for:
 - a column of a closed shell whose surfaces do not go up, down, up, down. This is
   a shell that crosses itself, or a point on the rim of a step.
 
+A part that is not closed can miss its top or its bottom in a column. The column
+then takes the highest and the lowest surface of the whole declared stock. Where
+these are at one height, it goes through all of the declared stock. Without this
+rule, a body with no face where it sits in another body was read with no material.
+
+**Known limit.** Two closed shells that share a whole face are read as not closed:
+no edge of that face has two facets only. A correct job over such a model can be
+refused. It is the safe side.
+
 A closed shell that faces inward (a sealed hollow in a model) is read as solid too.
 
 **The same mesh has no gap.** Where the declared facets are the carried facets,
