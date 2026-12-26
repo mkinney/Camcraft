@@ -118,3 +118,23 @@ fn the_same_arc_posts_over_a_wide_clearing_or_with_a_centre_cutting_tool() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+// PROBE-BEGIN
+#[test]
+fn probe_carried() {
+    for (stock, floor) in [(34.0, 31.0), (34.0, 32.0), (36.0, 31.0), (33.0, 30.5)] {
+        for sweep in [20.0, 28.0, 32.0, 34.0, 40.0, 50.0] {
+            for k in 0..14 {
+                let clear = 32.0 + 2.0 * f64::from(k);
+                match dives_in(stock, floor, sweep, clear, false) {
+                    Err(e) => println!("PROBE {stock} {floor} {sweep} {clear} refused {}", e.contains(CENTER_CUT_REFUSAL)),
+                    Ok(v) => {
+                        let bad: Vec<_> = v.iter().filter(|(o, z)| *o > clear && *z < stock - 1e-6 || *z < floor - 1e-6).collect();
+                        println!("PROBE {stock} {floor} {sweep} {clear} posts {v:?} BAD {bad:?}");
+                    }
+                }
+            }
+        }
+    }
+}
+// PROBE-END
