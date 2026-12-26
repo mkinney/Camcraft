@@ -71,7 +71,7 @@ fn shell_layers(facets: &[Triangle], xs: &[f64], ys: &[f64], closed: bool) -> Ve
         let mut turns = column.to_vec();
         turns.dedup_by(|b, a| a.2 == b.2 && a.1 - b.1 <= UNDER);
         if closed && turns.len() % 2 == 0 && turns.iter().enumerate().all(|(i, t)| t.2 == (i % 2 == 0)) {
-            out.extend(turns.chunks_exact(2).map(|t| (t[0].0, t[0].1, t[1].1)));
+            out.extend(turns.as_chunks::<2>().0.iter().map(|[top, bottom]| (top.0, top.1, bottom.1)));
         } else if let (Some(top), Some(bottom)) = (column.first(), column.last()) {
             out.push((top.0, top.1, bottom.1));
         }
