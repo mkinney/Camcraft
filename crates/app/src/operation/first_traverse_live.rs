@@ -112,7 +112,7 @@ fn live_warnings(
         super::first_traverse_posed::turn_of_chain(world, setup, &op.params, mill_order, rots, wcs_origin).ok()?
     };
     let rides = if turned_axis.is_some() || posed_turn.is_some() {
-        rides_of(stock_facets.as_deref(), stock_aabb, &material.facets).into_iter().chain(standing).collect()
+        rides_of(stock_facets.as_deref(), stock_aabb, &material.facets).into_iter().chain(standing.iter().copied()).collect()
     } else {
         Vec::new()
     };
@@ -174,6 +174,7 @@ fn live_warnings(
         rotaries: rots,
     };
     super::first_traverse_posed::judge(judged_path, &op.params, frame.as_ref(), &posed, &mut warns);
+    super::on_standing_top::judge(judged_path, &op.params, mill, frame.as_ref(), (&over, &posed), &standing, &mut warns); // #9272
     Some(Live { warns, table_unjudged })
 }
 
