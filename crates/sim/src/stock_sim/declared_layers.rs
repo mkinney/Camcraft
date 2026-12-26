@@ -20,7 +20,8 @@
 //!   solid from the highest to the lowest surface of the whole declared stock.
 //!   In each other column that it meets, a surface is missing at a height that
 //!   nothing tells: the column is solid through all of the declared stock. This
-//!   is read for a convex carried stock too.
+//!   is read for a convex carried stock too. A column that meets no surface at
+//!   all, between a missing top and a missing bottom, still reads as empty (#9286).
 
 use super::declared_gaps::{UNDER, crossings};
 use super::declared_shells::shells;
