@@ -47,9 +47,16 @@ fn a_hop_is_clear_only_when_each_copy_clears_the_round() {
         assert!(!held(&folder(doc(), corner(1.0), (-12.0, -12.0), Some(2))), "{what}: copy 2 is off");
         assert!(held(&folder(doc(), corner(1.0), (-12.0, -12.0), Some(1))), "{what}: copy 1 is off, and copy 2 goes through the round");
         assert!(!held(&folder(doc(), front(0.5), (0.0, 10.0), Some(1))), "{what}: copy 1 goes through the round and is off");
-        // As far away as the stock is wide: a round of its own, so it is read as the first place.
-        assert!(held(&folder(doc(), front(0.5), (0.0, 100.0), Some(1))), "{what}: copy 2 goes through a round of its own");
-        assert!(!held(&folder(doc(), corner(1.0), (-100.0, 0.0), None)), "{what}: copy 2 is clear of a round of its own");
+        // As far away as the stock is wide: copy 2 has a round of its own, and the first one still stands.
+        assert!(held(&folder(doc(), front(0.5), (0.0, 100.0), Some(1))), "{what}: copy 2 goes through its own round");
+        assert!(held(&folder(doc(), corner(1.0), (-100.0, 0.0), None)), "{what}: copy 2 goes 3.2 mm into the first round");
+        assert!(!held(&folder(doc(), corner(1.0), (120.0, 120.0), None)), "{what}: the two are clear of the two rounds");
+        for by in [-99.9, -100.0] {
+            assert!(held(&folder(doc(), front(-2.0), (0.0, by), None)), "{what}: copy 2 at {by} goes through the middle of the first round");
+        }
+        assert!(held(&folder(doc(), front(-2.0), (0.0, 110.0), None)), "{what}: copy 1 goes through the round of copy 2");
+        assert!(!held(&folder(doc(), front(-2.0), (0.0, 200.0), None)), "{what}: two rounds far from each other");
+        assert!(!held(&folder(doc(), front(-2.0), (0.0, -100.0), Some(2))), "{what}: copy 2 is off");
     }
 }
 
@@ -63,4 +70,56 @@ fn a_copy_that_is_switched_on_is_judged() {
     assert!(posting::post_setup_unwritten(&d.world).is_err(), "the old path is held");
     d.generate("Drill1");
     assert!(d.fresh("Drill1") && held(&d), "copy 2 goes through the round");
+}
+
+/// A block of 100 x 40 x 30. "Slot" goes along the edge at Y20, `width` wide about `y`, and "Drill1" hops there at Y24 with its
+/// holder from Y14 to Y34 and from Z24 up. The two are in one folder, with copy 2 at Y-30.
+fn along_the_edge((y, width): (f64, f64), hop_z: f64, off: Option<u32>) -> bool {
+    let mut d = Doc::new(30.0, None);
+    let mut slot = super::super::declared_over_9073::channel();
+    if let OpParams::Slot { a, b, width: w, .. } = &mut slot {
+        (*a, *b, *w) = (Point2::new(-45.0, y), Point2::new(45.0, y), width);
+    }
+    d.add("Slot", "Mill", SrcRef::Stock, slot);
+    let w = &d.world;
+    let tool = Tool { diameter: 6.0, flute_len: 8.0, shank_d: 6.0, shank_len: 4.0, holder_d: 20.0, holder_len: 25.0, ..catalog_tool("DR-0600") };
+    d.history.execute(w, AddTool::new(w, "Drill", tool).expect("tool"));
+    d.add("Drill1", "Drill", SrcRef::Entity("part".into()), drill(24.0, hop_z, 3.0));
+    let w = &d.world;
+    let kind = PatternKind::Linear { dir: [0.0, -1.0, 0.0], count: 2, spacing: 30.0 };
+    d.history.execute(w, CreatePatternFolder::new(w, &kind, Default::default(), &["Slot".to_owned(), "Drill1".to_owned()]).expect("folder"));
+    if let Some(n) = off {
+        switch(&mut d, n, false);
+    }
+    d.generate("Slot");
+    d.generate("Drill1");
+    held(&d)
+}
+
+/// The hop is over the edge of the block at copy 1. At copy 2 the whole holder is over the block: what the first block does not
+/// have is read there too, less the slot of that copy.
+#[test]
+fn a_hop_over_the_edge_at_the_first_place_is_read_whole_at_the_next_one() {
+    assert!(along_the_edge((20.5, 15.0), 12.0, None), "6 mm stand from Y-2 to Y4, under the holder of copy 2");
+    assert!(!along_the_edge((20.5, 15.0), 12.0, Some(2)), "copy 2 is off");
+    assert!(!along_the_edge((20.5, 15.0), 31.0, None), "the holder hops over the block");
+    assert!(!along_the_edge((24.0, 26.0), 12.0, None), "the slot is wider than the holder at each copy");
+}
+
+/// The holder of a tilted path can be lower at a copy. The post writes no such path at a copy, so the job is held.
+#[test]
+fn a_tilted_path_in_a_folder_is_held() {
+    let lean = Tilt { basis_version: 1, a_deg: 90.0, b_deg: 0.0, origin: [0.0; 3] };
+    let mut d = Doc::new(30.0, None);
+    let mut params = disc_at(80.0, lean.frame().expect("frame").to_local(Point3::new(0.0, 0.0, 15.0)).y);
+    if let OpParams::Circular { tilt, retract_z, .. } = &mut params {
+        (*tilt, *retract_z) = (Some(lean), Some(Height::fixed(16.0)));
+    }
+    d.add("Disc", "Short", SrcRef::Stock, params);
+    let w = &d.world;
+    let kind = PatternKind::Linear { dir: [0.0, 1.0, 0.0], count: 2, spacing: 10.0 };
+    d.history.execute(w, CreatePatternFolder::new(w, &kind, Default::default(), &["Disc".to_owned()]).expect("folder"));
+    d.generate("Disc");
+    let why = posting::post_setup_unwritten(&d.world).map(|_| ()).map_err(|e| format!("{e:?}")).expect_err("in a folder");
+    assert!(why.contains("a tilted (A/B) move"), "{why}");
 }
