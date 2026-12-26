@@ -64,12 +64,17 @@ impl Job {
     /// Holes from Z14.5 to Z6 at `xy`, with the rapids at Z `clearance`. The bar
     /// stands to Z14.36 at Y9, so the feed starts over what is left of it.
     fn drill_row(&mut self, setup: &str, name: &str, clearance: f64, xy: &[(f64, f64)]) {
+        self.drill_low(setup, name, clearance, None, 14.5, xy);
+    }
+
+    /// The same from Z `top`, with a retract height.
+    fn drill_low(&mut self, setup: &str, name: &str, clearance: f64, retract: Option<Height>, top: f64, xy: &[(f64, f64)]) {
         self.h.execute(&self.world, ActivateSetup::new(&self.world, Some(setup)).expect("activate"));
-        let hole = |&(x, y): &(f64, f64)| Hole { xy: Point2::new(x, y), radius: 3.0, entry_z: 14.5, floor_z: 6.0, through: false, stepped: false };
+        let hole = |&(x, y): &(f64, f64)| Hole { xy: Point2::new(x, y), radius: 3.0, entry_z: top, floor_z: 6.0, through: false, stepped: false };
         let params = OpParams::Drill {
             clearance_z: Height::fixed(clearance),
-            retract_z: None,
-            top_z: Height::fixed(14.5),
+            retract_z: retract,
+            top_z: Height::fixed(top),
             bottom_z: None,
             cycle: CycleChoice::Drill,
             peck: 0.0,
@@ -154,14 +159,45 @@ fn a_block_that_is_lost_under_a_later_laid_bar_is_held() {
     }
 }
 
+/// The later stock is a model with a notch in its outline (X10..40, Y-20..20),
+/// and the block of Setup2 stands in the notch. The second Drill has a hole on
+/// each side of it, and a rapid at Z13.5 between them. The simulation does not
+/// clip to a model, so no other check sees that rapid.
+#[test]
+fn a_later_model_with_a_notch_in_its_outline_does_not_post() {
+    let part = |x: (f64, f64), y: (f64, f64)| cube(Point3::new(x.0, y.0, 0.0), Point3::new(x.1, y.1, 12.0)).facets.to_vec();
+    let notch = [part((-40.0, 10.0), (-40.0, 40.0)), part((10.0, 40.0), (20.0, 40.0)), part((10.0, 40.0), (-40.0, -20.0))].concat();
+    let full = part((-40.0, 40.0), (-40.0, 40.0));
+    for (what, model, first, held) in
+        [("a notch", &notch, 30.0, true), ("a notch, over a low Setup1", &notch, 12.0, true), ("a full block", &full, 30.0, false)]
+    {
+        let mut j = Job::new(FIRST);
+        let left = Location { pos: Point3::new(-15.0, 0.0, 0.0), ..Default::default() };
+        j.h.execute(&j.world, SetStock::new(&j.world, sized(50.0, 80.0, first), left).expect("stock"));
+        j.face("Setup1", "Face1", first - 1.0);
+        j.lay("Setup2", "Setup1", Block(80.0, 30.0, 0.0), true);
+        j.h.execute(&j.world, ImportModel::from_mesh("blank", Mesh { facets: model.clone().into(), solids: Default::default() }));
+        j.own("Setup3", "Setup2", StockShape::FromModel { source: "blank".into() }, 0.0);
+        // In the document, the blank is judged as the part.
+        j.h.execute(&j.world, camcraft_app::commands::DeleteEntity::new(&j.world, "blank").expect("delete"));
+        j.drill_row("Setup3", "Drill1", 32.0, &[(25.0, -30.0)]);
+        j.drill_low("Setup3", "Drill2", 32.0, Some(Height::fixed(13.5)), 13.0, &[(25.0, -30.0), (25.0, 30.0)]);
+        let posted = j.post();
+        assert_eq!(posted.is_err(), held, "{what}: {posted:?}");
+        assert_eq!(j.lines().len(), usize::from(held), "{what}: {:?}", j.lines());
+        assert!(j.lines().iter().all(|l| l.contains("is a model that is not a plain full block")), "{what}: {:?}", j.lines());
+    }
+}
+
 /// The lower stock is a model with a step in its top, 10 mm lower for Y over 5.
 /// The simulation does not clip to a model, so the shoulder is still there and
-/// the rapid is refused: this clause has nothing to add.
+/// the rapid is refused, also at a low retract height: this clause has nothing
+/// to add.
 #[test]
 fn a_stepped_model_between_takes_no_shoulder_away() {
     let step = |y: (f64, f64), top: f64| cube(Point3::new(-40.0, y.0, 0.0), Point3::new(40.0, y.1, top)).facets.to_vec();
-    let facets: Vec<Triangle> = step((-10.0, 5.0), 20.0).into_iter().chain(step((5.0, 10.0), 10.0)).collect();
-    for face in [None, Some(19.0)] {
+    let facets = [step((-10.0, 5.0), 20.0), step((5.0, 10.0), 10.0)].concat();
+    for (face, low) in [(None, false), (Some(19.0), false), (None, true), (Some(19.0), true)] {
         let mut j = Job::new(FIRST);
         j.put("Setup1", Block(20.0, 30.0, 0.0), true);
         j.face("Setup1", "Face1", 28.0);
@@ -172,9 +208,12 @@ fn a_stepped_model_between_takes_no_shoulder_away() {
         }
         j.lay("Setup3", "Setup2", Block(20.0, 20.0, 0.0), true);
         j.lay("Setup4", "Setup3", Block(18.0, 10.0, 0.0), true);
-        j.drill_row("Setup4", "Drill1", 32.0, &[(-20.0, 12.0)]);
-        j.drill_row("Setup4", "Drill2", 15.0, &[(-20.0, 12.0), (20.0, 12.0)]);
+        let row = [(-20.0, 12.0), (20.0, 12.0)];
+        j.drill_row("Setup4", "Drill1", 32.0, &row[..1]);
+        let (clearance, retract) = if low { (32.0, Some(Height::fixed(15.0))) } else { (15.0, None) };
+        j.drill_low("Setup4", "Drill2", clearance, retract, 14.5, &row);
         let why = j.post().expect_err("the shoulder of Setup3 is in the way");
-        assert!(why.contains("Drill2") && why.contains("into stock that the setup before leaves standing"), "{face:?}: {why}");
+        let says = "operation Drill2: move 4 rapids at Z15 into stock that the setup before leaves standing";
+        assert!(why.contains(says), "{face:?}, low {low}: {why}");
     }
 }

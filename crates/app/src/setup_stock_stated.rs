@@ -36,7 +36,8 @@
 //!   as the later stock. The clip to it takes the shoulders at its sides away,
 //!   and the material under its round underside is in no check of its setup.
 //! - **A model that is not proved to fill its bounds** cannot show that a block
-//!   is inside it, so the post is held.
+//!   is inside it, so the post is held. This is so for the stock that the
+//!   simulation started on, and for the later stock (#9264).
 //!
 //! Provenance: our own design; plain re-clamp practice and standard geometry.
 //! No vendor material consulted.
@@ -342,6 +343,9 @@ fn not_covered(world: &World, lost: &Lost, stands: &str) -> Option<String> {
         let out = |b: &Block| points(&b.facets).any(|p| own.out_of_outline(p) > TOL);
         if out(&block) && low.as_ref().is_none_or(out) {
             return Ok(Some("is smaller than that block, seen from +Z".to_owned()));
+        }
+        if matches!(own.shape, StockShape::FromModel { .. }) && !own.fills_its_bounds() {
+            return Ok(Some("is a model that is not a plain full block, so it is not sure that it covers that block".to_owned()));
         }
         let over = |low: &Block| match &low.bar {
             Some(bar) => bar.lost_from(&block.facets).unwrap_or(block.bounds.min.z),

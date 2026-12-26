@@ -12,6 +12,9 @@ round section, not by the top or the bottom of its bounds.
   later stock that starts over it holds the post.
 - **The bar is the later stock.** The same test upside down, for the part of the
   block that is lost: the material under the round underside is in no check.
+- **The later stock is a model** (row L5 of uma-mk on the issue). Its outline can
+  have a notch, and the bounds do not show it. A model that is not proved to be a
+  plain full block holds the post, as the stock that the simulation started on.
 
 The geometry is in `camcraft-sim` (`LaidBar`), beside the clip that it
 describes. The module of the document only gives it the two ends of the axis.
@@ -33,9 +36,13 @@ posted a rapid through a shoulder.
 - To hold after a model stock as the lower stock. The simulation refuses to clip
   to a later model stock, so no material goes away. A test pins that the rapid
   is refused.
+- To compare the outline of a later model by columns, as `rest::stands_past`
+  does. It is sampled too, so a narrow notch is not seen.
 
 **Known limits.**
 
+- A later model whose outline covers the block, but whose top is not flat, is
+  held too. That is the safe side. The remedy is a box as the stock.
 - A block that touches the bar within 0.001 mm of the edge of its outline is read
   as beside it.
 - A stated model with a low part beside a high one can be held under a later bar
