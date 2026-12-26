@@ -4,10 +4,12 @@
 //! that helix and cut 2.76 mm with a 2 mm stepdown under `OpStatus::Ok`. A
 //! cache made before reads Stale once.
 //!
-//! Scope: each helix that a vault with a set Pass start flies, by the entry or
-//! by the transition. The path about a center on the lattice does not change,
-//! but the ring points of most such vaults are off it, so the center is not
-//! read. Pass start Auto and the flat disk keep their helix and their stamp.
+//! Scope: each vault with a set Pass start that can fly a helix. The generator
+//! has a helix radius for each entry but Plunge, and for a Helix transition. A
+//! helix can also stand in for an Arc or a Ramp that does not fit, so those two
+//! take the salt with each tool. The path about a center on the lattice can
+//! change too, so the center is not read. Pass start Auto and the flat disk
+//! keep their helix and their stamp.
 //! Provenance: our own staleness design (`stamp`, the #3704 law, the #9213
 //! pattern); no vendor material.
 
@@ -22,7 +24,7 @@ fn applies(params: &OpParams) -> bool {
     let OpParams::Circular { vault, pass_start, entry, links, .. } = params else {
         return false;
     };
-    *vault && *pass_start != PassStart::Auto && (*entry == Entry3D::Helix || links.arm(*entry) == Entry3D::Helix)
+    *vault && *pass_start != PassStart::Auto && (*entry != Entry3D::Plunge || links.transition == Some(Entry3D::Helix))
 }
 
 /// Write the #9231 salt into `h` where [`applies`] holds.
@@ -54,8 +56,11 @@ mod tests {
     use crate::commands::{AddTool, History, ImportModel};
     use crate::geometry::{Point3, cube};
     use crate::operation::{OpType, SrcRef, current_stamp, seed_params};
+    use crate::tools::Tool;
 
     const TOOL: &str = "EM-1000-4FL";
+    /// The same tool, but not centre-cutting.
+    const NO_PLUNGE: &str = "FM";
 
     fn circular(dome: bool, start: PassStart, e: Entry3D, transition: Option<Entry3D>) -> OpParams {
         let mut p = seed_params(OpType::Circular.ordinal());
@@ -72,29 +77,35 @@ mod tests {
         let mut h = History::default();
         h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 20.0))));
         let tool = crate::tools::catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+        h.execute(&world, AddTool::new(&world, NO_PLUNGE, Tool { center_cutting: false, ..tool.clone() }).expect("tool"));
         h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
         let part = SrcRef::Entity("part".into());
-        let stale = |p: &OpParams| {
-            let digest = |before: bool| {
-                SKIP_9231.set(before);
-                let s = current_stamp(&world, TOOL, &part, p, "C", None).expect("digest").0;
-                SKIP_9231.set(false);
-                s
-            };
-            digest(true) != digest(false)
-        };
         let helix = Some(Entry3D::Helix);
-        for start in [PassStart::Outside, PassStart::Inside] {
-            for t in [None, helix, Some(Entry3D::Ramp)] {
-                assert!(stale(&circular(true, start, Entry3D::Helix, t)), "{start:?}, {t:?}: a Helix entry");
+        for name in [TOOL, NO_PLUNGE] {
+            let stale = |p: &OpParams| {
+                let digest = |before: bool| {
+                    SKIP_9231.set(before);
+                    let s = current_stamp(&world, name, &part, p, "C", None).expect("digest").0;
+                    SKIP_9231.set(false);
+                    s
+                };
+                digest(true) != digest(false)
+            };
+            for start in [PassStart::Outside, PassStart::Inside] {
+                // The generator can put a helix in the place of an Arc or a Ramp.
+                for e in [Entry3D::Helix, Entry3D::Arc, Entry3D::Ramp] {
+                    for t in [None, helix, Some(Entry3D::Arc), Some(Entry3D::Ramp), Some(Entry3D::Plunge)] {
+                        assert!(stale(&circular(true, start, e, t)), "{name}, {start:?}, {e:?}, {t:?}: a helix can be in the path");
+                    }
+                }
+                assert!(stale(&circular(true, start, Entry3D::Plunge, helix)), "{name}, {start:?}: a Helix transition");
+                for t in [None, Some(Entry3D::Arc), Some(Entry3D::Ramp)] {
+                    assert!(!stale(&circular(true, start, Entry3D::Plunge, t)), "{name}, {start:?}, {t:?}: no helix radius");
+                }
+                assert!(!stale(&circular(false, start, Entry3D::Helix, helix)), "{name}, {start:?}: the flat disk");
             }
-            for e in [Entry3D::Plunge, Entry3D::Ramp] {
-                assert!(stale(&circular(true, start, e, helix)), "{start:?}, {e:?}: a Helix transition");
-                assert!(!stale(&circular(true, start, e, None)), "{start:?}, {e:?}: no helix");
-            }
-            assert!(!stale(&circular(false, start, Entry3D::Helix, helix)), "{start:?}: the flat disk");
+            assert!(!stale(&circular(true, PassStart::Auto, Entry3D::Helix, helix)), "{name}: Auto keeps its helix");
+            assert!(!stale(&seed_params(OpType::Pocket.ordinal())), "{name}: another kind keeps its stamp");
         }
-        assert!(!stale(&circular(true, PassStart::Auto, Entry3D::Helix, helix)), "Auto keeps its helix");
-        assert!(!stale(&seed_params(OpType::Pocket.ordinal())), "another kind keeps its stamp");
     }
 }

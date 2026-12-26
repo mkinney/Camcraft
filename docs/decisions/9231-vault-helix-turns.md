@@ -30,8 +30,15 @@ the two did not share a depth.
 - To change `helix_about` for each caller (the reason is in #9213).
 
 **Saved projects.** The scoped salt `stamp_9231` takes each vault with a set Pass
-start that flies a helix, by its entry or by its transition. Its cache reads
-Stale once.
+start that can fly a helix: each entry but Plunge, and each Helix transition.
+Those are the jobs for which the generator has a helix radius. A helix also
+stands in for an Arc or a Ramp entry that does not fit. With an Arc entry and a
+tool that is not centre-cutting, the old path was 2.78 mm deep at a 2 mm
+stepdown (review of #9262). Its cache reads Stale once.
+
+- Dropped: to read `center_cutting` of the tool and salt only those Arc jobs. It
+  makes fewer paths Stale, but it must follow each fallback of the entry
+  planner, and a missed one leaves a deep path Fresh.
 
 **Limit.** A vault with Pass start Auto opens each ring at the floor of its outer
 neighbour. It cuts up to 6.1 mm with a 2 mm stepdown, about a center on the

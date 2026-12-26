@@ -115,6 +115,9 @@ fn each_vault_helix_about_a_center_off_the_lattice_cuts_one_stepdown() {
     // on a ramp, and the ramp crosses the helix of the ring around it.
     let y = Point2::new(0.0, 10.0 / 3.0);
     assert_eq!(refused(y, PassStart::Outside), [(3.0, 2.0, -12.0), (3.0, 3.0, -18.0), (4.0, 3.0, -12.0), (4.0, 3.0, -18.0)]);
-    refused(y, PassStart::Inside);
-    refused(Point2::new(1.0 / 3.0, 1.0 / 7.0), PassStart::Outside);
+    // These jobs were refused before #9231 too, for the same crossing.
+    let inside = [(3.0, 3.0, -12.0), (3.0, 3.0, -18.0), (4.0, 2.0, -12.0), (4.0, 3.0, -12.0), (4.0, 4.0, -18.0)];
+    assert_eq!(refused(y, PassStart::Inside), inside);
+    let both_off = Point2::new(1.0 / 3.0, 1.0 / 7.0);
+    assert_eq!(refused(both_off, PassStart::Outside), [(2.5, 4.0, -18.0), (3.0, 3.0, -12.0), (4.0, 2.0, -12.0)]);
 }
