@@ -37,7 +37,8 @@
 //!   and the material under its round underside is in no check of its setup.
 //! - **A model that is not proved to fill its bounds** cannot show that a block
 //!   is inside it, so the post is held. This is so for the stock that the
-//!   simulation started on, and for the later stock (#9264).
+//!   simulation started on, and for the later stock (#9264). A later stock that
+//!   is the stated model itself, at the same place, does cover it.
 //!
 //! Provenance: our own design; plain re-clamp practice and standard geometry.
 //! No vendor material consulted.
@@ -262,6 +263,16 @@ impl Block {
         full(1.0) || full(-1.0)
     }
 
+    /// Is `other` the same body at the same place? The facets are compared in
+    /// their order, as one model gives them. A different order reads `false`:
+    /// the safe side.
+    fn is_same(&self, other: &Self) -> bool {
+        self.facets.len() == other.facets.len()
+            && points(&self.facets)
+                .zip(points(&other.facets))
+                .all(|(p, q)| (p.x - q.x).abs() <= TOL && (p.y - q.y).abs() <= TOL && (p.z - q.z).abs() <= TOL)
+    }
+
     /// How far `p` stands outside the outline of this own stock, seen from +Z.
     /// A standing bar is round; each other stock that the clip accepts is
     /// square to the setup.
@@ -307,10 +318,14 @@ fn stands_over(world: &World, low: &str, stated: &str) -> Option<String> {
         let block = Block::of(world, stated, low)?;
         if let Some(bar) = &there.bar {
             let out = bar.out_over(&block.facets);
-            return Ok((out > TOL).then(|| {
-                format!("stands {} out from the round side of the stock of setup '{low}', where the stock ends since then", length(out))
-            }));
+            if out > TOL {
+                return Ok(Some(format!(
+                    "stands {} out from the round side of the stock of setup '{low}', where the stock ends since then",
+                    length(out)
+                )));
+            }
         }
+        // For a bar too: the bounds hold a body that is only beside it.
         let (there, block) = (there.bounds, block.bounds);
         let apart = |lo: f64, hi: f64, l: f64, h: f64| hi.min(h) - lo.max(l) <= TOL;
         let up = block.max.z - there.max.z;
@@ -344,7 +359,7 @@ fn not_covered(world: &World, lost: &Lost, stands: &str) -> Option<String> {
         if out(&block) && low.as_ref().is_none_or(out) {
             return Ok(Some("is smaller than that block, seen from +Z".to_owned()));
         }
-        if matches!(own.shape, StockShape::FromModel { .. }) && !own.fills_its_bounds() {
+        if matches!(own.shape, StockShape::FromModel { .. }) && !own.fills_its_bounds() && !own.is_same(&block) {
             return Ok(Some("is a model that is not a plain full block, so it is not sure that it covers that block".to_owned()));
         }
         let over = |low: &Block| match &low.bar {

@@ -15,6 +15,11 @@ round section, not by the top or the bottom of its bounds.
 - **The later stock is a model** (row L5 of uma-mk on the issue). Its outline can
   have a notch, and the bounds do not show it. A model that is not proved to be a
   plain full block holds the post, as the stock that the simulation started on.
+  It does not when it is the stated model itself at the same place: a cast blank
+  that each setup states is a usual job.
+- **No hold of #9217 ends.** Where the round finds nothing, the bounds of the bar
+  are compared too, as before. So a body that is only beside a turned bar, but
+  inside its bounds, is still held. The coordinator asked for this.
 
 The geometry is in `camcraft-sim` (`LaidBar`), beside the clip that it
 describes. The module of the document only gives it the two ends of the axis.

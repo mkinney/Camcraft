@@ -189,6 +189,50 @@ fn a_later_model_with_a_notch_in_its_outline_does_not_post() {
     }
 }
 
+/// One stepped blank from a model is the stock of each setup (a row of tank-tbob
+/// on #9273). Nothing is lost, so the job posts. A last stock that is the same
+/// model 1 mm higher is not the stated block, so it is held.
+#[test]
+fn one_stepped_model_that_each_setup_states_posts() {
+    let part = |x: (f64, f64), top: f64| cube(Point3::new(x.0, -40.0, 0.0), Point3::new(x.1, 40.0, top)).facets.to_vec();
+    let blank = [part((-40.0, 0.0), 14.5), part((0.0, 40.0), 10.0)].concat();
+    for (z, held) in [(0.0, false), (1.0, true)] {
+        let mut j = Job::new(FIRST);
+        j.h.execute(&j.world, ImportModel::from_mesh("blank", Mesh { facets: blank.clone().into(), solids: Default::default() }));
+        let model = StockShape::FromModel { source: "blank".into() };
+        set_stock(&j.world, &mut j.h, "Setup1", model.clone(), 0.0);
+        j.own("Setup2", "Setup1", model.clone(), 0.0);
+        j.own("Setup3", "Setup2", model, z);
+        j.h.execute(&j.world, camcraft_app::commands::DeleteEntity::new(&j.world, "blank").expect("delete"));
+        for (setup, name, xy) in [("Setup1", "Drill1", (-30.0, 30.0)), ("Setup2", "Drill2", (-30.0, -30.0)), ("Setup3", "Drill3", (-15.0, 30.0))] {
+            j.drill_row(setup, name, 32.0, &[xy]);
+        }
+        let posted = j.post();
+        assert_eq!(j.lines().len(), usize::from(held), "Z{z}: {:?}", j.lines());
+        assert_eq!(posted.is_err(), held, "Z{z}: {posted:?}");
+    }
+}
+
+/// A body that stands only beside the bar, but inside its bounds, is held by the
+/// bounds, as before #9264: the bar is turned in the plan, and the block is at
+/// the corner of its bounds.
+#[test]
+fn a_body_beside_a_turned_bar_is_still_held_by_the_bounds() {
+    let mut j = Job::new(sized(160.0, 160.0, 30.0));
+    j.face("Setup1", "Face1", 28.0);
+    j.lay("Setup2", "Setup1", Bar(20.0), true);
+    // The axis of the cylinder goes to (1, 1, 0): 90 degrees about (-1, 1, 0).
+    let turned = Location { pos: Point3::new(-28.0, -28.0, 10.0), rot: [-0.5, 0.5, 0.0, H] };
+    j.h.execute(&j.world, SetStock::new(&j.world, StockShape::Cylinder { diameter: 20.0, height: 80.0 }, turned).expect("stock"));
+    j.lay("Setup3", "Setup2", Block(20.0, 30.0, 0.0), true);
+    let corner = Location { pos: Point3::new(28.0, -28.0, 0.0), ..Default::default() };
+    j.h.execute(&j.world, SetStock::new(&j.world, sized(10.0, 10.0, 30.0), corner).expect("stock"));
+    j.lay("Setup4", "Setup3", Block(18.0, 10.0, 0.0), true);
+    j.drill("Setup4", "DrillLast", 20.0);
+    let lines = j.lines();
+    assert!(lines.len() == 1 && lines[0].contains("stands 10 mm over the stock of setup 'Setup2'"), "{lines:?}");
+}
+
 /// The lower stock is a model with a step in its top, 10 mm lower for Y over 5.
 /// The simulation does not clip to a model, so the shoulder is still there and
 /// the rapid is refused, also at a low retract height: this clause has nothing
