@@ -8,8 +8,11 @@ band. A Helix whose diameter fits in the stepover drops at most one stepdown
 per turn: `approach.helix_pitch` and `links.helix_pitch` are capped at the
 stepdown, and a steeper `helix_angle` is cleared so the angle cannot ignore
 the cap. A pitch the user already set finer than the stepdown stays. A Helix
-wider than the stepover would cross the next ring, because every ring now
-enters near Top Z: that entry is fed straight down, and the path says so. Plunge
+whose diameter is at most the stepover keeps its arc. A wider Helix would
+cross the next ring, because every ring now enters near Top Z. A tool that
+cuts at its centre is fed straight down, and the path says so. A tool that
+does not cut at its centre is refused by name and posts no path: that
+plunge would enter standing stock. Plunge
 and Ramp read the stepped ladder. A saved Auto vault reads Stale once. A
 flat Circular, and a vault with Pass start Inside or Outside, keep their
 stamps, their pitches and their ladders.
@@ -34,8 +37,10 @@ of each ring is still its own band floor, so the bowl is the same shape.
   its helices the way a forced order does. That drops the opening plane when
   it is off the step grid, and it walks the same entries as #9231, which is
   still open. The opening plane stays a level.
-- Refusing the job, or only naming the depth in a note. The cut can be
-  stepped, and a posted path that is still too deep would remain wrong output.
+- Refusing the job, or only naming the depth in a note, when the opening
+  bite can be stepped. A posted path that is still too deep would remain
+  wrong output. This is not the wide helix of a tool that cannot cut at
+  its centre: that plunge is refused by name.
 - Stepping stock that stands above Top Z on the inner rings. The rim ring
   already ladders that stock. The reported jobs have no stock above Top Z.
 - A flat circle outward of the ring, at an inner ring's level. The bowl at
@@ -45,7 +50,10 @@ of each ring is still its own band floor, so the bowl is the same shape.
   to one stepdown, because the same XY is visited once per turn.
 - Keeping a helix wider than the stepover on that ladder. On the reported
   helix of radius 4 the arcs of two rings cross above Top Z (feed moves
-  at about (7, 0, 21) and (3, 0, 21.5)). The entry is a plunge instead.
+  at about (7, 0, 21) and (3, 0, 21.5)). A centre-cutting tool plunges,
+  and the path says so. A tool that does not cut at its centre is refused
+  by name (`entry refused: the tool is not centre-cutting`). The smallest
+  stepover that still holds the helix is its diameter.
 - Pulling the helix in with `Cert::RingDisk` or the local helix flag. That
   is the #9231 path, and it can refuse or cross. The pitch cap leaves the
   helix where the planner put it and limits the drop.

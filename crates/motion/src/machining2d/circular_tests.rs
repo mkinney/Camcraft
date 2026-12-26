@@ -100,20 +100,20 @@ fn vault_auto_opening_bite(p: &CircularParams) -> f64 {
         let inner = (rho - r + 0.05).max(0.0);
         let outer = (rho + r - 0.05).min(p.radius);
         for z in zs {
-            for i in 0..n {
+            for (i, h) in height.iter().enumerate() {
                 let rad = at(i);
                 if rad + 1e-9 < inner || rad > outer + 1e-9 {
                     continue;
                 }
-                deepest = deepest.max(height[i] - z);
+                deepest = deepest.max(*h - z);
             }
-            for i in 0..n {
+            for (i, h) in height.iter_mut().enumerate() {
                 let rad = at(i);
                 if rad + 1e-9 < inner || rad > outer + 1e-9 {
                     continue;
                 }
-                if height[i] > z {
-                    height[i] = z;
+                if *h > z {
+                    *h = z;
                 }
             }
         }
@@ -140,18 +140,19 @@ fn posted_opening_bite(p: &CircularParams, moves: &[crate::cl::Move]) -> (f64, S
             let cut = z.min(p.top_z);
             let inner = (rad - r + 0.05).max(0.0);
             let outer = (rad + r - 0.05).min(p.radius);
-            for i in 0..n {
+            for (i, h) in height.iter_mut().enumerate() {
                 let s = at(i);
                 if s + 1e-9 < inner || s > outer + 1e-9 {
                     continue;
                 }
-                let bite = height[i] - cut;
+                let prior = *h;
+                let bite = prior - cut;
                 if bite > deepest {
                     deepest = bite;
-                    where_ = format!("r {s:.3} tool {rad:.3} z {z:.3} prior {h:.3}", h = height[i]);
+                    where_ = format!("r {s:.3} tool {rad:.3} z {z:.3} prior {prior:.3}");
                 }
-                if height[i] > z {
-                    height[i] = z;
+                if prior > z {
+                    *h = z;
                 }
             }
         }
@@ -236,4 +237,57 @@ fn vault_auto_feed_stays_within_one_stepdown() {
             p.stepdown
         );
     }
+}
+
+/// #9237: a helix wider than the stepover is fed straight down only for a
+/// tool that cuts at its centre. A tool that does not is refused by name
+/// and posts no path. The smallest stepover that still holds the helix is
+/// its diameter: that entry keeps a descending arc, the wide-helix plunge
+/// is not named, and the posted bite stays within one stepdown.
+#[test]
+fn a_wide_helix_refuses_a_tool_that_does_not_cut_at_its_centre() {
+    let mut links = Links::PLANAR;
+    links.approach.center_cutting = false;
+    links.approach.plunge_height = 5.0;
+    let wide = CircularParams {
+        center: Point2::new(0.0, 0.0),
+        radius: 20.0,
+        bottom_z: 8.0,
+        top_z: 20.0,
+        tool_diameter: 10.0,
+        stock_to_leave: 0.0,
+        stepover: 3.9,
+        stepdown: 2.0,
+        clearance_z: 30.0,
+        retract_z: None,
+        feed: 800.0,
+        plunge_feed: 200.0,
+        climb: true,
+        vault: true,
+        pass_start: PassStart::Auto,
+        entry: Entry3D::Helix,
+        helix_radius: 2.0,
+        links,
+    };
+    let why = circular(&Region::empty(), &wide).expect_err("wide helix").to_string();
+    assert!(why.contains("not centre-cutting"), "the refusal names the tool: {why}");
+    assert!(why.contains("wider than the stepover"), "the refusal names the helix: {why}");
+
+    let fit = CircularParams { stepover: 4.0, ..wide };
+    let path = circular(&Region::empty(), &fit).expect("a helix as wide as the stepover still fits");
+    assert!(
+        path.moves.iter().any(|m| m.arc.is_some() && (m.to.z - m.from.z).abs() > 1e-6),
+        "the fitting entry is a helix"
+    );
+    assert!(
+        !path.notes.iter().any(|n| n.contains("wider than the stepover")),
+        "a helix as wide as the stepover is not the wide plunge: {:?}",
+        path.notes
+    );
+    let (bite, where_) = posted_opening_bite(&fit, &path.moves);
+    assert!(
+        bite <= fit.stepdown + 1e-4,
+        "posted bite {bite:.3} mm at {where_}, stepdown {}",
+        fit.stepdown
+    );
 }

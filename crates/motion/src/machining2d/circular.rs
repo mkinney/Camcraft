@@ -236,11 +236,17 @@ pub fn circular_picked(_region: &Region, p: &CircularParams, picks: &CircularPic
     // any hop whose configured plane lies inside that stock.
     let retract = p.retract_z.filter(|&z| !forced || z >= top);
     let mut motion = Motion::new(p.clearance_z, retract, p.feed, p.plunge_feed);
-    // #9237: every Auto vault ring now starts near Top Z, so a helix whose
-    // diameter exceeds the stepover crosses the next ring's helix. Feed
-    // that entry straight down. A helix that fits the gap keeps its arc,
-    // with the turn capped at one stepdown.
+    // #9237: an Auto vault helix wider than the stepover crosses the next
+    // ring. A centre-cutting tool is fed straight down. A tool that does
+    // not cut at its centre is refused: that plunge enters standing stock.
+    // A helix whose diameter is at most the stepover keeps its arc.
     let wide_helix = !forced && p.vault && p.entry == Entry3D::Helix && p.helix_radius * 2.0 > p.stepover;
+    if wide_helix && !p.links.approach.center_cutting {
+        return Err(GenError::Invalid(format!(
+            "{} - a helix wider than the stepover would feed straight down into standing stock",
+            crate::approach::CENTER_CUT_REFUSAL
+        )));
+    }
     if p.entry != Entry3D::Plunge && !wide_helix {
         motion = motion
             .with_entry(p.entry, p.helix_radius)

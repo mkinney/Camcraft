@@ -119,18 +119,19 @@ fn opening_bite(moves: &[Move]) -> (f64, String) {
             let cut = z.min(TOP);
             let inner = (rad - R + 0.05).max(0.0);
             let outer = (rad + R - 0.05).min(RADIUS);
-            for i in 0..N {
+            for (i, h) in height.iter_mut().enumerate() {
                 let s = at(i);
                 if s + 1e-9 < inner || s > outer + 1e-9 {
                     continue;
                 }
-                let bite = height[i] - cut;
+                let prior = *h;
+                let bite = prior - cut;
                 if bite > deepest {
                     deepest = bite;
-                    where_ = format!("r {s:.3} tool {rad:.3} z {z:.3} prior {:.3}", height[i]);
+                    where_ = format!("r {s:.3} tool {rad:.3} z {z:.3} prior {prior:.3}");
                 }
-                if height[i] > z {
-                    height[i] = z;
+                if prior > z {
+                    *h = z;
                 }
             }
         }
