@@ -9,7 +9,9 @@ unedited copy. Before, it compared the outline and the bottom only.
 - A copy with the same facets as the stated block is free. This is the job with
   one stepped blank in each setup.
 - For a top that a lower block took away, only the top is compared in addition.
-  The outline of that lower block is compared as before.
+  The outline of that lower block is compared as before. A copy that is a laid
+  bar is read by its round there, against the part of the block over the lower
+  one.
 - A copy of Setup1 is held also, not only a copy of Setup2 from before the edit.
 - A stated lower stock stays free. This makes one dropped point of #9217
   narrower: "to hold a later setup whose block is only lower". It is still

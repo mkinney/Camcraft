@@ -333,7 +333,7 @@ fn not_covered(world: &World, lost: &Lost, stands: &str) -> Option<String> {
         if own.bounds.min.z > from + TOL {
             return Ok(Some("starts over a part of that material".to_owned()));
         }
-        old_copy::ends_inside(world, stands, &own, &block, low.is_some())
+        old_copy::ends_inside(world, stands, &own, &block, low.map(|low| low.bounds.max.z))
     };
     if not_before(world, &lost.setup, stands) {
         return None;

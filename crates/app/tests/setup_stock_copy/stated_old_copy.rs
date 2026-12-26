@@ -131,7 +131,9 @@ fn a_turned_copy_is_compared_in_its_own_hold() {
         j.drill("Setup3", "Drill3", 5.0);
         let lines = j.lines();
         assert_eq!(lines.len(), 1, "{what}: {lines:?}");
-        assert!(lines[0].contains("31 mm"), "{what}: {lines:?}");
+        // The material under the copy is the older rule for the bottom.
+        let by = if z == -25.0 { COPY } else { "starts over a part of that material" };
+        assert!(lines[0].contains("31 mm") && lines[0].contains(by), "{what}: {lines:?}");
     }
 }
 
@@ -166,6 +168,46 @@ fn a_copy_of_the_same_stepped_blank_gets_no_line() {
     j.drill("Setup3", "Drill3", 30.0);
     let lines = j.lines();
     assert_eq!(lines.len(), 1, "the full block fills the step: {lines:?}");
+    assert!(lines[0].contains(COPY), "{lines:?}");
+}
+
+/// The copy is a round bar of 20 mm that lies along X, with its axis at Z10. Its
+/// bounds are as high as the stated block, but its shoulders are lower.
+#[test]
+fn a_copy_of_a_laid_bar_is_read_by_its_round() {
+    const H: f64 = std::f64::consts::FRAC_1_SQRT_2;
+    let lay = |j: &mut Job, setup: &str| {
+        j.h.execute(&j.world, ActivateSetup::new(&j.world, Some(setup)).expect("activate"));
+        let at = Location { pos: Point3::new(-40.0, 0.0, 10.0), rot: [0.0, H, 0.0, H] };
+        let bar = StockShape::Cylinder { diameter: 20.0, height: 80.0 };
+        j.h.execute(&j.world, SetStock::new(&j.world, bar, at).expect("stock"));
+    };
+    let long = |dy: f64, dz: f64| sized(80.0, dy, dz);
+
+    // The block of Setup4 is lost over the low block of Setup3.
+    for (what, dy, dz, held) in [("as high as the bar", 20.0, 20.0, 1), ("in the round over the low block", 8.0, 19.0, 0)] {
+        let mut j = Job::new(long(20.0, 30.0));
+        j.face("Setup1", "Face1", 28.0);
+        j.own("Setup2", "Setup1", long(20.0, 20.0), 0.0);
+        lay(&mut j, "Setup2");
+        j.own("Setup3", "Setup2", long(20.0, 10.0), 0.0);
+        j.own("Setup4", "Setup3", long(dy, dz), 0.0);
+        j.copy("Setup5", "Setup2", StockSource::Own);
+        j.drill("Setup5", "Drill5", 20.0);
+        let lines = j.lines();
+        assert_eq!(lines.len(), held, "{what}: {lines:?}");
+        assert!(lines.iter().all(|l| l.contains(COPY) && l.contains("4.142 mm out from its round side")), "{what}: {lines:?}");
+    }
+
+    // The block of Setup2 is lost beside the bar of Setup1.
+    let mut j = Job::new(base());
+    lay(&mut j, "Setup1");
+    j.face("Setup1", "Face1", 18.0);
+    j.own("Setup2", "Setup1", long(20.0, 20.0), 0.0);
+    j.copy("Setup3", "Setup1", StockSource::Own);
+    j.drill("Setup3", "Drill3", 20.0);
+    let lines = j.lines();
+    assert_eq!(lines.len(), 1, "{lines:?}");
     assert!(lines[0].contains(COPY), "{lines:?}");
 }
 
