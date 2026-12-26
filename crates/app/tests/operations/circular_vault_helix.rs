@@ -4,7 +4,7 @@
 //! 2 mm stepdown. The job posted with no warning.
 //!
 //! Gate map (#9231): covers app::operation (generate), app::posting,
-//! motion::machining2d (circular, descent).
+//! motion::machining2d (circular, descent), motion::entry (helix_closed).
 //!
 //! Provenance: the inputs of issue #9231, our own plate
 //! (`common::solid_part`) and our own height map; no vendor material.
