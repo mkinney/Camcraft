@@ -68,7 +68,11 @@ pub(crate) const NOT_USED: &str = "Boundary not used - see Issues";
 pub(super) fn boundary_group(ui: &mut Ui, state: &mut State) {
     if area_unsupported(state.op_ui.params.kind()).is_some() {
         // #6300: the state word only; the reason is an Issues row (page_reasons).
-        list_row(ui, RichText::new(NOT_USED).weak());
+        // A hole kind has no area at all: its Holes rows say what it cuts.
+        // Settings that nobody made need no word (`page_reasons` has the reason).
+        if !crate::hole_pick::takes(&state.op_ui.params) && !state.op_ui.area.is_default() {
+            list_row(ui, RichText::new(NOT_USED).weak());
+        }
         protected_only(ui, state);
         return;
     }
@@ -76,10 +80,8 @@ pub(super) fn boundary_group(ui: &mut Ui, state: &mut State) {
     let set = !state.op_ui.area.is_default();
     let r = group_open(ui, "Boundary", None, set, |ui| body(ui, state, u));
     let open = r.inner.is_some();
+    // A pick whose line is folded away ends, with its line (`pick_home`).
     state.boundary_view.shown = open;
-    if !open {
-        state.boundary_pick = None;
-    }
 }
 
 /// #5370, #5371: a kind without a machining area that still honors "Do

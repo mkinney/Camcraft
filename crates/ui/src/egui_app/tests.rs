@@ -1101,7 +1101,7 @@ fn drag_and_type_edit_the_same_staged_number() {
     // helper still pins the DragValue by its field label's row, and the
     // scroll brings it on screen before measuring.
     let st = &mut harness.state_mut().state; // #5502: open only the Passes group
-    st.op_groups.show_only(camcraft_app::operation::OpType::Contour, super::op_tabs::SEC_PASSES);
+    (st.op_tab, _) = (super::op_tabs::SEC_PASSES, st.op_groups.show_only(camcraft_app::operation::OpType::Contour, super::op_tabs::SEC_PASSES));
     harness.run();
     harness.get_by_label("Stock to leave").scroll_to_me();
     harness.run();
@@ -1549,9 +1549,10 @@ fn every_field_lives_on_exactly_one_section() {
 fn tab_click_navigates_and_queues_nothing() {
     let mut harness = shell_harness();
     harness.run();
-    // #5502: the Contour draws fold groups; the tab bar is a Pocket's.
+    // #5502: the kinds of the page table draw fold groups; the tab bar is a Multi-Axis Rough's.
+    let at = |label: &str| camcraft_app::operation::KindInfo::ALL.iter().position(|k| k.label == label).unwrap_or_default();
     let cur = harness.state().state.op_ui.params.clone();
-    harness.state_mut().state.op_ui.params = crate::operations::retype(&cur, 2);
+    harness.state_mut().state.op_ui.params = crate::operations::retype(&cur, at("Multi-Axis Rough"));
     harness.run();
     assert!(harness.query_by_label("Click selects:").is_some(), "Geometry opens by default");
     assert!(harness.query_by_label("Clearance Z").is_none(), "Heights waits behind its tab");
@@ -1571,16 +1572,16 @@ fn tab_click_navigates_and_queues_nothing() {
     assert_eq!(harness.state().state.op_tab, 1, "a resync must not reset the open tab");
     assert!(harness.query_by_label("Clearance Z").is_some());
 
-    // Lead in / Lead out is the level-ladder kinds': open it on the Pocket, then show
-    // a Face (no ladder to link) - the tab falls back to Geometry; Heights stays.
+    // Lead in / Lead out is the level-ladder kinds': open it on the rough, then show
+    // a Swarf (no ladder to link) - the tab falls back to Geometry; Heights stays.
     harness.get_by_label("Lead in / Lead out").click();
     harness.run();
     assert_eq!(harness.state().state.op_tab, 3);
     let cur = harness.state().state.op_ui.params.clone();
-    harness.state_mut().state.op_ui.params = crate::operations::retype(&cur, 0);
+    harness.state_mut().state.op_ui.params = crate::operations::retype(&cur, at("Swarf"));
     harness.run();
     assert_eq!(harness.state().state.op_tab, 0, "a missing section falls back to the first tab");
-    assert!(harness.query_by_label("Lead in / Lead out").is_none(), "Face has no Lead tab");
+    assert!(harness.query_by_label("Lead in / Lead out").is_none(), "Swarf has no Lead tab");
     harness.get_by_label("Heights").click();
     harness.run();
     let cur = harness.state().state.op_ui.params.clone();
@@ -3703,10 +3704,7 @@ fn finish3d_pattern_and_stepover_apply_through_commands() {
             "staging must not queue - only Apply speaks"
         );
     }
-    harness.get_by_label("Apply").scroll_to_me();
-    harness.run();
-    harness.get_by_label("Apply").click();
-    harness.run();
+    fit_rule::scroll_and_click(&mut harness, "Apply");
     let st = &harness.state().state;
     let op = model::find_by_name(&st.world, "3D Finish1")
         .and_then(|e| model::operation_of(&st.world, &e));
@@ -3759,10 +3757,7 @@ fn finish3d_pattern_and_stepover_apply_through_commands() {
         }
     }
     harness.run();
-    harness.get_by_label("Apply").scroll_to_me();
-    harness.run();
-    harness.get_by_label("Apply").click();
-    harness.run();
+    fit_rule::scroll_and_click(&mut harness, "Apply");
     let st = &harness.state().state;
     let op = model::find_by_name(&st.world, "3D Finish1")
         .and_then(|e| model::operation_of(&st.world, &e))
@@ -3804,10 +3799,7 @@ fn finish3d_pattern_and_stepover_apply_through_commands() {
     // shown - Waterline would hide it). Stage by click, apply, undo.
     harness.state_mut().state.sync_ops_ui();
     harness.run();
-    harness.get_by_label("Ramp between lines").scroll_to_me();
-    harness.run();
-    harness.get_by_label("Ramp between lines").click();
-    harness.run();
+    fit_rule::scroll_and_click(&mut harness, "Ramp between lines");
     harness.get_by_label("Apply").scroll_to_me();
     harness.run();
     harness.get_by_label("Apply").click();
@@ -3966,10 +3958,11 @@ fn finish3d_waterlines_radio_consequence_apply_undo_and_status_note() {
     assert!(line.starts_with("Incomplete"), "uncut steep flanks are lost coverage (#7072): {line}");
     let off = camcraft_app::finishing3d::WATERLINES_OFF_NOTE;
     assert!(details.iter().any(|d| d.starts_with("warning: ") && d.contains(off)), "status details must expose uncut steep flanks: {details:?}");
-    harness.get_by_label_contains(&line).scroll_to_me();
+    // The band's details link opens the warning.
+    harness.get_by_label_contains("details").scroll_to_me();
     harness.run();
     let before = harness.query_all_by_label_contains(off).count();
-    harness.get_by_label_contains(&line).click();
+    harness.get_by_label_contains("details").click();
     harness.run();
     assert!(
         !line.contains(off) && harness.query_all_by_label_contains(off).count() == before + 1,
@@ -4038,10 +4031,15 @@ fn finish3d_waterlines_pattern_switch_resets_and_stays_visible_when_off() {
         harness.run();
         assert!(matches!(harness.state().state.op_ui.params, OpParams::Finish3D { waterlines: false, .. }));
 
-        harness.get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("Parallel")).scroll_to_me();
-        harness.run();
-        harness.get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("Parallel")).click();
-        harness.run_steps(2);
+        // Flow slice 17: Blend and Morph sit under "More patterns".
+        if target_pat != FinishPattern::Waterline && harness.query_by_label(pat_label).is_none() {
+            fit_rule::scroll_and_click(&mut harness, "More patterns");
+        }
+        for click in [false, true].into_iter().filter(|_| target_pat == FinishPattern::Waterline) {
+            let door = harness.get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("Parallel"));
+            if click { door.click() } else { door.scroll_to_me() }
+            harness.run();
+        }
         harness.get_by_label(pat_label).scroll_to_me();
         harness.run();
         harness.get_by_label(pat_label).click();
@@ -5318,3 +5316,5 @@ mod tool_editor_shots;
 mod holder_tilt_row;
 mod post_offer;
 mod op_missing_setup;
+mod card_layout;
+mod drill_feed_posted;
