@@ -63,6 +63,8 @@ mod sources;
 pub use sources::{rest_source_walks, rest_sources};
 mod setup_sure;
 mod staged;
+mod stale;
+pub use stale::prior_stale;
 #[path = "stock_state/mod.rs"]
 mod stock_state;
 pub use stock_state::{chain_misses, op_sweeps};
@@ -71,7 +73,7 @@ pub(crate) use stock_state::reset as reset_stock_chain;
 pub(crate) use stock_state::tests as stock_chain_test_fixtures;
 pub use pilots::{drills_ahead, turned_ahead, DrillAhead, TurnedAhead};
 pub use staged::{prior_simulations, stage as stage_prior, StagedPrior};
-pub use across::{REST_CARRY_REFUSAL, carried_digest, carried_stock_block, crosses_setup, cuts_ahead, clipped_digest, standing_stock, bounds_in, carried_stock_body, entered_body};
+pub use across::{REST_CARRY_REFUSAL, carried_digest, carried_stock_block, crosses_setup, cuts_ahead, clipped_digest, standing_stock, bounds_in, carried_stock_body, entered_body, entered_upright_body};
 pub use carried_cache::{CAP as CARRIED_CACHE_CAP, clear as clear_carried_cache, computes as carried_body_computes};
 use across::{carried_grid, chain_of};
 use ahead::{ahead_of, digest_of, Ahead};
@@ -408,39 +410,4 @@ pub fn prior_plan(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -
         None
     };
     Ok(Some(PriorPlan { source, ahead: first, carried, box_xy, entry_top, carried_grid }))
-}
-
-/// The staleness story re-machining adds to `stale_reason`'s list of
-/// live questions - asked LAST, after every question the operation can
-/// answer about its own inputs. If the dependent still reads Stale
-/// with all of those clean, its rest digest moved, and the only terms
-/// that can move are a cutting predecessor's path or atom: a never
-/// generated predecessor contributes nothing (#6551). So naming the first
-/// cutting predecessor IS the honest attribution, whether that
-/// operation itself reads Ok (it was generated after the dependent
-/// was) or Stale (something ahead moved it, or the batch simply has
-/// not run). The order law above is what makes "ahead" mean what the
-/// machine means.
-pub fn prior_stale(world: &World, name: &str, setup: Option<&str>) -> Option<String> {
-    let chain = match chain_of(world, name, setup, false) {
-        Ok(c) => c,
-        Err(e) => return Some(e),
-    };
-    let crosses = chain.crosses();
-    let origin = chain.origin().map(str::to_owned);
-    match chain.into_ops().into_iter().find(|a| a.cut) {
-        Some(a) if crosses => Some(format!(
-            "operation '{}' ahead of it in the program, or a setup the stock is carried through, changed - regenerate the program in order",
-            a.name
-        )),
-        Some(a) => Some(format!(
-            "operation '{}' ahead of it in the program changed - regenerate the program in order",
-            a.name
-        )),
-        None if crosses => Some(format!(
-            "the stock carried from setup '{}' changed - regenerate the program in order",
-            origin.unwrap_or_default()
-        )),
-        None => None,
-    }
 }

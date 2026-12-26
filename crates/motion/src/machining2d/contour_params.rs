@@ -235,17 +235,17 @@ impl ContourParams {
             return Err(GenError::Invalid(why));
         }
         if self.top_z < self.bottom_z {
-            return Err(GenError::Invalid("cut top below cut bottom".into()));
+            return Err(GenError::invalid_field("cut top below cut bottom", GenError::BOTTOM_FIELD));
         }
         if self.clearance_z < self.top_z {
-            return Err(GenError::Invalid("clearance plane below the first cut level".into()));
+            return Err(GenError::invalid_field("clearance plane below the first cut level", GenError::CLEARANCE_FIELD));
         }
         if self.retract_z < self.top_z {
             // Hops travel at the retract plane; one at or below the
             // material top would drag across solid - a gouge by
             // definition, refused by name. Above clearance is legal in
             // old files and gets clamped, not refused (see `contour`).
-            return Err(GenError::Invalid("retract plane sits inside the material".into()));
+            return Err(GenError::invalid_field("retract plane sits inside the material", GenError::RETRACT_FIELD));
         }
         if self.tolerance <= 0.0 {
             return Err(GenError::Invalid("tolerance must be positive".into()));
@@ -303,6 +303,12 @@ impl ContourParams {
     /// cut, or the stock the application says is carried above it.
     pub(super) fn entry_top(&self) -> f64 {
         self.links.approach.entry_top(self.top_z)
+    }
+
+    /// Safe traverse plane over carried stock (`entry_top + plunge_height`,
+    /// capped at `clearance_z`), never below `plane` (#8810).
+    pub(super) fn carried_hop(&self, plane: f64) -> f64 {
+        super::start_plane::carried_hop(self.entry_top(), self.links.approach.plunge_height, self.clearance_z, plane)
     }
 
     /// True if the tool disc centred at `xy` overlaps known stock, or if
