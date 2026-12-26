@@ -40,7 +40,7 @@ const SAME: f64 = 1e-6;
 /// A moved path is rounded to the micron: its tool is this much wider (mm), so that a cut that is the same covers the same cells.
 pub(super) const ROUNDING: f64 = 2e-6;
 /// The most copies, and the most moves of all copies together, that are read one by one.
-pub(super) const MOST_COPIES: usize = 256;
+const MOST_COPIES: usize = 256;
 pub(super) const MOST_MOVES: usize = 1_000_000;
 
 pub(super) fn sub(a: V, b: V) -> V {

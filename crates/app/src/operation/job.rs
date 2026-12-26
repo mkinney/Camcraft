@@ -67,8 +67,8 @@ pub struct GenJob {
     pub(super) stock_fidelity_known: bool,
     /// #9001: the excess of the holder law, without the mark of an unknown chord (`material::judged_excess`).
     pub(super) stack_excess: f64,
-    /// #9001: the true shape of a carried stock that is judged as a box, for the holder law.
-    pub(super) stack_carried: Option<super::rapid_stack::Carried>,
+    /// #9001: the true shape of a carried stock that is judged as a box, for the holder law; #9212: and the copies of the path.
+    pub(super) stack_carried: super::rapid_stack::TrueStock,
     pub(super) section_z: Option<Result<f64, GenError>>,
     pub(super) picked_region: Option<Result<Region, GenError>>,
     pub(super) contour_sel:
@@ -468,7 +468,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         stock_cover_allowance = allowance;
         stock_cover_carried = facets.filter(|_| matches!(op.params, OpParams::Contour { .. }));
     }
-    let mut stack_carried = carried.stock.as_ref().and_then(|_| super::rapid_stack::Carried::of(world, op_name, setup));
+    let mut stack_carried = super::rapid_stack::TrueStock::of(world, op_name, setup, carried.stock.is_some());
     if let Some((facets, aabb)) = carried.stock {
         if matches!(op.src, SrcRef::Stock) {
             material.facets = facets.clone();
@@ -619,7 +619,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         let hi = Point3::new(hi.x, hi.y, top);
         material.facets = crate::geometry::cube(lo, hi).facets.to_vec();
         material.top = top;
-        stack_carried = None;
+        stack_carried.carried = None;
         stock_facets = Some(material.facets.clone());
         stock_aabb = Some((lo, hi));
         analytic_stock = true;

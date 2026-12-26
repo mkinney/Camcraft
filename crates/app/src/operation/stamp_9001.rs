@@ -84,12 +84,10 @@ pub(in crate::operation) fn write(
         // #9049 changed the text: a verdict of the law before it can miss a
         // contact at the corner of a cell.
         h.write(b"rapid-stack-standing-stock-9049");
-        // #9212: a carried stock is read as each copy of a pattern folder has it.
-        if crate::setup_stock::uses_carried_stock(world, setup) {
-            let places = crate::rest::places(world, op_name);
-            if places != [[0.0; 3]] {
-                places.iter().flatten().for_each(|v| h.write_u64(v.to_bits()));
-            }
+        // #9212: the stock is read as each copy of a pattern folder has it.
+        let places = crate::rest::places(world, op_name);
+        if places != [[0.0; 3]] {
+            places.iter().flatten().for_each(|v| h.write_u64(v.to_bits()));
         }
     }
 }

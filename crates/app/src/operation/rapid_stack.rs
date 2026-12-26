@@ -1,7 +1,7 @@
 //! #9001: generate's wiring of `verify::rapid_stack_hits` - the shank and the holder on a lateral rapid, read against the stock that stands beside or under the cutter; our own reading of the shop rule "the whole tool must clear the work on a rapid", no vendor material consulted.
 
 use crate::cl::Toolpath;
-use crate::geometry::{Triangle, slice};
+use crate::geometry::{Point3, Triangle, slice};
 use crate::stock_sim::Columns;
 use crate::verify::{self, StandingStock, VerifyContext, Warning};
 
@@ -17,8 +17,68 @@ pub(super) struct RawStock<'a> {
     pub known: bool,
     /// `material::judged_excess`.
     pub excess: f64,
+    /// The true shape of a carried stock, and the copies.
+    pub carried: &'a TrueStock,
+}
+
+/// Where the stock is, beside the box that the other laws read.
+pub(super) struct TrueStock {
     /// The true shape of a carried stock, where it is proved.
-    pub carried: Option<&'a Carried>,
+    pub carried: Option<Carried>,
+    /// The places of a path that a pattern folder posts at more than its own
+    /// one, as they stand on the stock of the first place (#9212). A copy that
+    /// is further away than the stock is wide has a stock of its own, so it is
+    /// read at the first place. Empty for a path that is read there only.
+    copies: Vec<[f64; 3]>,
+}
+
+/// The most copies that are read one by one.
+const MOST_COPIES: usize = 256;
+
+impl TrueStock {
+    /// For the operation; `boxed`: its stock is judged as the box round it.
+    pub(super) fn of(world: &flecs_ecs::prelude::World, op_name: &str, setup: Option<&str>, boxed: bool) -> Self {
+        let carried = boxed.then(|| Carried::of(world, op_name, setup)).flatten();
+        let mut copies = crate::rest::places(world, op_name);
+        if copies != [[0.0; 3]] {
+            let stocks = [crate::setup_stock::effective_stock_aabb(world, setup), crate::model::stock_world_aabb_for(world, setup)];
+            let size = |hi: fn(&crate::geometry::Aabb) -> f64, lo: fn(&crate::geometry::Aabb) -> f64| {
+                let ends = |f: fn(&crate::geometry::Aabb) -> f64| stocks.iter().flatten().map(f).collect::<Vec<_>>();
+                ends(hi).into_iter().fold(f64::NEG_INFINITY, f64::max) - ends(lo).into_iter().fold(f64::INFINITY, f64::min)
+            };
+            let (dx, dy) = (size(|b| b.max.x, |b| b.min.x), size(|b| b.max.y, |b| b.min.y));
+            copies.iter_mut().filter(|c| c[0].abs() >= dx || c[1].abs() >= dy).for_each(|c| *c = [0.0; 3]);
+            copies.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+            copies.dedup();
+        }
+        if copies == [[0.0; 3]] {
+            copies.clear();
+        }
+        Self { carried, copies }
+    }
+
+    /// The same in the frame of a 3+2 plane.
+    pub(super) fn in_plane(&self, frame: &crate::cl::TiltedFrame) -> Self {
+        let zero = frame.to_local(Point3::new(0.0, 0.0, 0.0));
+        let turned = |c: &[f64; 3]| {
+            let p = frame.to_local(Point3::new(c[0], c[1], c[2]));
+            [p.x - zero.x, p.y - zero.y, p.z - zero.z]
+        };
+        Self { carried: self.carried.as_ref().map(|c| c.in_plane(frame)), copies: self.copies.iter().map(turned).collect() }
+    }
+
+    /// `solids` as each copy has them, in the frame of the path; none when
+    /// there are too many copies to read, and that clears no rapid.
+    fn at_copies(&self, solids: &[&[Triangle]]) -> Vec<Vec<Triangle>> {
+        if self.copies.len() > MOST_COPIES {
+            return Vec::new();
+        }
+        let seen = |f: &[Triangle], c: &[f64; 3]| {
+            let to = |p: Point3| Point3::new(p.x - c[0], p.y - c[1], p.z - c[2]);
+            f.iter().map(|t| Triangle::new(to(t.a), to(t.b), to(t.c))).collect()
+        };
+        self.copies.iter().flat_map(|c| solids.iter().map(move |f| seen(f, c))).collect()
+    }
 }
 
 /// The solids that a carried stock is inside of, and the largest distance that
@@ -56,6 +116,11 @@ impl Carried {
 /// solids too ([`Carried`]), and one that clears them is clear. The box stands
 /// for each other rapid, and where the shape is not proved.
 ///
+/// A path that a pattern folder posts at more than one place is clear when it
+/// clears the true solids at each of them (#9212). The raw stock is the one at
+/// the first place, and so is the grid. So a rapid that is beside the stock
+/// there, and in the stock of a copy, is named here.
+///
 /// The program ahead is cut only when the raw stock does not clear a
 /// rapid. It is read on the sure grid (#6224); where a carried stock has
 /// none, on the grid of this setup's own cuts over the stock that entered
@@ -77,8 +142,22 @@ pub(super) fn judge(
     let cx = &VerifyContext { model_excess: raw.excess, ..cx.clone() };
     let solid = stock.filter(|_| raw.known);
     let mut suspects = verify::rapid_stack_suspects(path, cx, solid);
-    if let Some(carried) = raw.carried {
-        suspects = verify::rapid_stack_unproved(path, cx, &carried.solids, carried.error, &suspects);
+    let TrueStock { carried, copies } = raw.carried;
+    if copies.is_empty() {
+        if let Some(carried) = carried {
+            suspects = verify::rapid_stack_unproved(path, cx, &carried.solids, carried.error, &suspects);
+        }
+    } else if let Some((solids, error)) = carried.as_ref().map(|c| (c.solids.iter().map(Vec::as_slice).collect::<Vec<_>>(), c.error)).or_else(|| stock.map(|s| (vec![s], 0.0))) {
+        let solids = raw.carried.at_copies(&solids);
+        let lateral = verify::rapid_stack_suspects(path, cx, None);
+        let struck = verify::rapid_stack_unproved(path, cx, &solids, error, &lateral);
+        let named = |at: usize| warns.iter().any(|w| matches!(*w, Warning::ShankHit { at: i, .. } | Warning::RapidInStock { at: i } if i == at));
+        let new: Vec<usize> = struck.into_iter().filter(|at| !suspects.contains(at) && !named(*at)).collect();
+        warns.extend(new.into_iter().map(|at| Warning::ShankHit { at, part: false, point: None, short_mm: 0.0 }));
+        // A mesh of unknown fidelity clears nothing.
+        if raw.known || carried.is_some() {
+            suspects = verify::rapid_stack_unproved(path, cx, &solids, error, &suspects);
+        }
     }
     if suspects.is_empty() {
         return;

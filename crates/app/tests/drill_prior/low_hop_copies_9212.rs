@@ -8,9 +8,8 @@ use camcraft_app::schema::PatternKind;
 
 use super::*;
 
-/// The hop at `holes` in a folder with a second copy at `by`, and the copy `off`.
-fn folder(holes: [Hole; 2], by: Hole, off: Option<u32>) -> Doc {
-    let mut d = round();
+/// The hop of `d` at `holes` in a folder with a second copy at `by`, and the copy `off`.
+fn folder(mut d: Doc, holes: [Hole; 2], by: Hole, off: Option<u32>) -> Doc {
     let _ = hop(&mut d, holes);
     let w = &d.world;
     let kind = PatternKind::Linear { dir: [by.0, by.1, 0.0], count: 2, spacing: by.0.hypot(by.1) };
@@ -40,17 +39,24 @@ fn held(d: &Doc) -> bool {
 /// the round, and at X-5 Y-5 it is 8 mm clear.
 #[test]
 fn a_hop_is_clear_only_when_each_copy_clears_the_round() {
-    assert!(held(&folder(corner(1.0), (-12.0, -12.0), None)), "copy 2 goes through the round");
-    assert!(!held(&folder(corner(1.0), (-5.0, -5.0), None)), "the two are clear");
-    assert!(!held(&folder(corner(1.0), (-12.0, -12.0), Some(2))), "copy 2 is off");
-    assert!(held(&folder(corner(1.0), (-12.0, -12.0), Some(1))), "copy 1 is off, and copy 2 goes through the round");
-    assert!(!held(&folder(front(0.5), (0.0, 10.0), Some(1))), "copy 1 goes through the round and is off");
+    // With the narrower block the setup is judged with the box round the two, and without it with the round itself.
+    for what in ["the round", "a declared block"] {
+        let doc = || if what == "the round" { round() } else { declaring(round(), full(100.0, 60.0, 30.0)) };
+        assert!(held(&folder(doc(), corner(1.0), (-12.0, -12.0), None)), "{what}: copy 2 goes through the round");
+        assert!(!held(&folder(doc(), corner(1.0), (-5.0, -5.0), None)), "{what}: the two are clear");
+        assert!(!held(&folder(doc(), corner(1.0), (-12.0, -12.0), Some(2))), "{what}: copy 2 is off");
+        assert!(held(&folder(doc(), corner(1.0), (-12.0, -12.0), Some(1))), "{what}: copy 1 is off, and copy 2 goes through the round");
+        assert!(!held(&folder(doc(), front(0.5), (0.0, 10.0), Some(1))), "{what}: copy 1 goes through the round and is off");
+        // As far away as the stock is wide: a round of its own, so it is read as the first place.
+        assert!(held(&folder(doc(), front(0.5), (0.0, 100.0), Some(1))), "{what}: copy 2 goes through a round of its own");
+        assert!(!held(&folder(doc(), corner(1.0), (-100.0, 0.0), None)), "{what}: copy 2 is clear of a round of its own");
+    }
 }
 
 /// The verdict reads the copies, so a copy that is switched on makes the path Stale.
 #[test]
 fn a_copy_that_is_switched_on_is_judged() {
-    let mut d = folder(corner(1.0), (-12.0, -12.0), Some(2));
+    let mut d = folder(round(), corner(1.0), (-12.0, -12.0), Some(2));
     assert!(d.fresh("Drill1"));
     switch(&mut d, 2, true);
     assert!(!d.fresh("Drill1"), "copy 2 is not judged yet");
