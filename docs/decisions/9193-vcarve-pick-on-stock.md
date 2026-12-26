@@ -55,16 +55,16 @@ face can still be cut. The pick on the part stays with #9123.
   until Bottom is at its floor. The message gives the height.
 - Land at Top with no engraving in the part is carved down to Bottom, as with
   the stock as the source.
-- A wall that a V-bit of more than 120 degrees left is read as a floor, and a
-  floor steeper than 30 degrees as a wall. The check does not know the tool.
+- A wall that a V-bit of more than 120 degrees left is read as a floor, and it
+  is refused. A steeper face in a recess is judged with the cone of the tool:
+  `9229-vcarve-steep-face.md`.
 - Bottom decides what the carve can reach, not the length of the V, as in
   #9170.
 - A letter cut through the part leaves a part with no engraving, and its top
   is carved, as in #9097.
-- An engraving with its flat floor wound inwards is found only when the area
-  covers that floor and Bottom is under it. With Bottom at that floor, or when
-  the picks leave it out as an island, it is not: that is the shared rule of
-  #9097, and #9200 has the fault.
+- An engraving with its flat floor wound inwards is found by the rule of #9200
+  when the area covers land of the part, also with Bottom at that floor and
+  with the letter as an island.
 
 **Dropped.** A judgement of the cut path against the solid part: it is the
 work of the check at the post, and a V-Carve is credited there down to its
