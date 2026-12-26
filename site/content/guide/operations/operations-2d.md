@@ -1472,8 +1472,9 @@ engraving, or to the ground: a deeper Bottom is refused.
 
 The mesh of the model, or of a part in the stock, must show which side of it
 is outside. A body with facets that are wound both ways, or with an open
-shell, is refused, because an engraving in it can be missed. A model with a
-closed hollow space inside is refused too. Repair the mesh or export the model
+shell, is refused, because an engraving in it can be missed. A gap in the mesh
+that is wider than 0.005 mm makes an open shell. A model with a closed hollow
+space over Bottom is refused too. Repair the mesh or export the model
 again, or pick the edges of the engraving. The same is true for a pick on the
 stock that covers the top face of such a part.
 
@@ -1502,9 +1503,10 @@ chamfer mill (V-bit)"; "the cone of ... has ... mm of flute, short of the
 the tool cannot reach (at most ... mm for this carving: ...)"; "V-Carve needs Top of Part Z: set
 the height"; "this model has a flat floor ... mm under Top beside that
 outline"; "this model closes a hole of that outline under Top"; "the model
-has a body with facets that are wound both ways", "with an open shell" or
-"that is wound inside-out" (also a closed hollow space over Bottom of Part Z:
-set Bottom above it).
+has a body with facets that are wound both ways", "with an open shell", "with
+an edge that more than two facets share", "with no volume" or "that is wound
+inside-out" (also a closed hollow space over Bottom of Part Z: set Bottom above
+it).
 
 ## 2D Chamfer
 

@@ -25,6 +25,12 @@
 //!   outside. It is read as a floor from its two sides: one that the rule of
 //!   the flat floor then finds is refused.
 //!
+//! A body that the carve does not reach can still be the floor of a letter
+//! that goes through the part over it. When such a body does not tell its
+//! outside, its faces are turned to look up and given to the rules of the flat
+//! floor and of the closed hole. So they find what they find under a body that
+//! is wound the right way.
+//!
 //! Provenance: our own glue over `pick::winding` (its head names its
 //! sources). No vendor material consulted.
 
@@ -33,23 +39,20 @@ use std::ops::Range;
 
 use crate::geometry::{Point3, Triangle};
 use crate::mesh_solids;
-use crate::pick::winding::{BodyWinding, healed, verdict_for, winding_of};
+use crate::pick::winding::{BodyWinding, Healed, healed, verdict_for, winding_of};
 
 use super::super::GenError;
 
 /// The gaps that are closed before a body is refused, mm: first the seam of
 /// an import, then half of the least floor depth that `carving_shape` reads.
+/// A wider gap is refused: an accepted limit, #9263.
 const GAPS: [f64; 2] = [1e-4, 0.005];
-
-/// The least share of the normal of a level plane along Z (0.1 degree), as
-/// `carving_shape` reads a flat floor.
-const LEVEL: f64 = 0.999_998_5;
 
 /// Refuses `facets` when a body with a facet that `reached` accepts does not
 /// tell its outside. `solids` are the ranges of the facets that are a solid
 /// each; ranges that do not tile the facets are not used. `hides` says
-/// whether these flat floors, which look up, are finished faces that the carve
-/// cuts.
+/// whether these faces, which look up, show that the carve cuts a finished
+/// face.
 ///
 /// # Errors
 /// [`GenError::Invalid`] with what is wrong with the body, and the ways out.
@@ -64,7 +67,8 @@ pub(super) fn tells_outside(
     } else {
         vec![facets]
     };
-    let Some(why) = alone.into_iter().find_map(|solid| fault_of(solid, &reached, &hides)) else { return Ok(()) };
+    let judged = alone.iter().find_map(|solid| fault_of(solid, &reached, &hides));
+    let Some(why) = judged.or_else(|| floor_under(&alone, &reached, &hides)) else { return Ok(()) };
     Err(GenError::Invalid(format!(
         "V-Carve finds an engraving in a model by the side of each facet that is outside, and the model has a body {why}, so an engraving in it can be missed and its finished top face cut - repair the mesh or export the model again, pick the edges of the engraving, or (also on a tilted plane) use a model of only the letters, with a closed mesh, as the source"
     )))
@@ -95,15 +99,69 @@ fn fault_of(
     fault(verdict)
 }
 
+/// What is wrong with a body that the carve does not reach, and that is the
+/// floor of a letter over it. None when no such body is a floor, or when the
+/// closed gaps show its outside: then the other rules read it.
+fn floor_under(
+    solids: &[&[Triangle]],
+    reached: impl Fn(&Triangle) -> bool,
+    hides: impl Fn(&[Triangle]) -> bool,
+) -> Option<&'static str> {
+    // The mesh as it is says which bodies are reached: a closed gap can join
+    // one of these to a body over it.
+    let under: Vec<Vec<bool>> = solids.iter().map(|solid| unreached(solid, &reached)).collect();
+    let mut worst = None;
+    for gap in [None, Some(GAPS[0]), Some(GAPS[1])] {
+        worst = None;
+        let mut floors = Vec::new();
+        for (solid, under) in solids.iter().zip(&under) {
+            if !under.contains(&true) {
+                continue;
+            }
+            let whole = match gap {
+                Some(gap) => healed(solid, gap),
+                None => Healed { facets: solid.to_vec(), of: (0u32..).zip(*solid).map(|(i, _)| i).collect() },
+            };
+            let read = winding_of(&whole.facets);
+            for ((t, of), b) in whole.facets.iter().zip(&whole.of).zip(&read.facet_body) {
+                let v = b.and_then(|b| read.bodies.get(b as usize)).copied();
+                if under.get(*of as usize) == Some(&true) && v.is_some_and(|v| v != BodyWinding::Outward) {
+                    floors.push(upward(*t));
+                    worst = worst.or(v);
+                }
+            }
+        }
+        if floors.is_empty() || !hides(&floors) {
+            return None;
+        }
+    }
+    match worst {
+        // The words on a hollow space are for one that the carve goes into.
+        Some(BodyWinding::InsideOut) => Some("that is wound inside-out"),
+        v => fault(v),
+    }
+}
+
+/// For each facet: whether its body does not tell its outside, and has no
+/// facet that `reached` accepts.
+fn unreached(solid: &[Triangle], reached: impl Fn(&Triangle) -> bool) -> Vec<bool> {
+    let read = winding_of(solid);
+    let mut under: Vec<bool> = read.bodies.iter().map(|v| *v != BodyWinding::Outward).collect();
+    for (t, b) in solid.iter().zip(&read.facet_body) {
+        if let Some(u) = b.and_then(|b| under.get_mut(b as usize)) {
+            *u = *u && !reached(t);
+        }
+    }
+    read.facet_body.iter().map(|b| b.is_some_and(|b| under.get(b as usize) == Some(&true))).collect()
+}
+
 /// The worst verdict over the bodies of the facets `which`. A harmless loose
-/// fragment reads as [`BodyWinding::Outward`]. A level one counts also when it
-/// is not in `which`: the rule of the flat floor reads under Bottom too.
+/// fragment reads as [`BodyWinding::Outward`].
 fn judge(tris: &[Triangle], which: &[u32], hides: impl Fn(&[Triangle]) -> bool) -> Option<BodyWinding> {
     let read = winding_of(tris);
     let loose = |v: &BodyWinding| matches!(v, BodyWinding::Open | BodyWinding::Flat);
     let worst = verdict_for(&read, which);
-    let faulty = !worst.as_ref().is_some_and(|v| loose(v) || *v == BodyWinding::Outward);
-    if faulty || !read.bodies.contains(&BodyWinding::Outward) || !read.bodies.iter().any(loose) {
+    if !worst.as_ref().is_some_and(loose) || !read.bodies.contains(&BodyWinding::Outward) {
         return worst;
     }
     let mut shells: Vec<Vec<Triangle>> = vec![Vec::new(); read.bodies.len()];
@@ -116,24 +174,19 @@ fn judge(tris: &[Triangle], which: &[u32], hides: impl Fn(&[Triangle]) -> bool) 
         which.iter().filter_map(|i| read.facet_body.get(*i as usize).copied().flatten()).collect();
     let mut floors = Vec::new();
     for ((b, shell), v) in (0u32..).zip(&shells).zip(&read.bodies) {
-        if !loose(v) {
-            continue;
-        }
-        match floors_of(shell) {
-            Some((own, level)) if level || asked.contains(&b) => floors.extend(own),
+        if loose(v) && asked.contains(&b) {
             // One that is not in one plane can be a solid with a hole.
-            None if asked.contains(&b) => return worst,
-            _ => {}
+            let Some(own) = floors_of(shell) else { return worst };
+            floors.extend(own);
         }
     }
     Some(if !floors.is_empty() && hides(&floors) { BodyWinding::Open } else { BodyWinding::Outward })
 }
 
 /// The facets of a body in one plane, each laid flat at its lowest corner and
-/// turned to look up, and whether that plane is level. None for a body that is
-/// not in one plane: it can be a solid with a hole in its shell.
-fn floors_of(body: &[Triangle]) -> Option<(Vec<Triangle>, bool)> {
-    let normal = |t: &Triangle| (t.b - t.a).cross(t.c - t.a);
+/// turned to look up. None for a body that is not in one plane: it can be a
+/// solid with a hole in its shell.
+fn floors_of(body: &[Triangle]) -> Option<Vec<Triangle>> {
     let widest = body.iter().max_by(|a, b| normal(a).dot(normal(a)).total_cmp(&normal(b).dot(normal(b))))?;
     let (n, o) = (normal(widest), widest.a);
     let len = n.dot(n).sqrt();
@@ -144,9 +197,18 @@ fn floors_of(body: &[Triangle]) -> Option<(Vec<Triangle>, bool)> {
     let lay = |t: &Triangle| {
         let z = t.a.z.min(t.b.z).min(t.c.z);
         let [a, b, c] = [t.a, t.b, t.c].map(|p| Point3::new(p.x, p.y, z));
-        if normal(t).z < 0.0 { Triangle::new(a, c, b) } else { Triangle::new(a, b, c) }
+        upward(Triangle::new(a, b, c))
     };
-    Some((body.iter().map(lay).collect(), n.z.abs() >= LEVEL * len))
+    Some(body.iter().map(lay).collect())
+}
+
+fn normal(t: &Triangle) -> Point3 {
+    (t.b - t.a).cross(t.c - t.a)
+}
+
+/// `t`, turned over when it looks down.
+fn upward(t: Triangle) -> Triangle {
+    if normal(&t).z < 0.0 { Triangle::new(t.a, t.c, t.b) } else { t }
 }
 
 /// What is wrong with a body of this winding; None when it tells its outside.

@@ -11,7 +11,7 @@
 use super::*;
 
 /// The path of the V-Carve of `source` over `part`.
-fn path(part: Vec<Triangle>, source: impl Fn(&World) -> SrcRef, tag: &str) -> Vec<Point3> {
+pub(super) fn path(part: Vec<Triangle>, source: impl Fn(&World) -> SrcRef, tag: &str) -> Vec<Point3> {
     let (world, mut h) = job(part);
     let source = source(&world);
     h.execute(&world, CreateOperation::new(&world, "V", VBIT, source, carve(true, false)).expect("create"));
@@ -20,10 +20,10 @@ fn path(part: Vec<Triangle>, source: impl Fn(&World) -> SrcRef, tag: &str) -> Ve
     model::toolpath_of(&world, &e).expect("a path").path.moves.iter().map(|m| m.to).collect()
 }
 
-type Source = fn(&World) -> SrcRef;
+pub(super) type Source = fn(&World) -> SrcRef;
 
 /// `part` carves as the clean mesh does.
-fn carves_as(clean: &[Triangle], part: &[Triangle], tag: &str) {
+pub(super) fn carves_as(clean: &[Triangle], part: &[Triangle], tag: &str) {
     let sources: [(&str, Source); 3] =
         [("whole", |_| whole()), ("stock", |_| SrcRef::Stock), ("pick", top_face)];
     for (name, source) in sources {
@@ -32,7 +32,7 @@ fn carves_as(clean: &[Triangle], part: &[Triangle], tag: &str) {
     }
 }
 
-fn block() -> Vec<Triangle> {
+pub(super) fn block() -> Vec<Triangle> {
     grid(&[], 10.0, 10.0)
 }
 
@@ -48,7 +48,7 @@ fn divided(mut f: Vec<Triangle>, z: f64) -> Vec<Triangle> {
 }
 
 /// One corner of one bottom facet is moved by `off`.
-fn off(mut f: Vec<Triangle>, off: f64) -> Vec<Triangle> {
+pub(super) fn off(mut f: Vec<Triangle>, off: f64) -> Vec<Triangle> {
     let t = f.iter_mut().find(|t| [t.a, t.b, t.c].iter().all(|p| p.z == -10.0)).expect("a bottom facet");
     t.a.x += off;
     f
@@ -97,6 +97,8 @@ fn an_inward_floor_that_is_cut_loose_is_refused() {
         let cases = [
             (divided(inward(engraved(), &[9.8]), 9.8), BOTH_WAYS, "divided"),
             (lifted(0.002), BOTH_WAYS, "narrow"),
+            // Just over the widest gap that is closed: the limit of #9263.
+            (lifted(0.0055), "a body with an open shell", "just-over"),
             (lifted(0.05), "a body with an open shell", "wide"),
         ];
         for (part, words, tag) in cases {

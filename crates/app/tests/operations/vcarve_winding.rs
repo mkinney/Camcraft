@@ -15,6 +15,7 @@ use camcraft_app::mesh_solids;
 use super::super::vcarve_stock_picks::{copy_job, flat_face, posts, second, stock_face, stock_name, top_face};
 use super::*;
 
+#[path = "vcarve_winding_base.rs"] mod base;
 #[path = "vcarve_winding_gaps.rs"] mod gaps;
 
 const BOTH_WAYS: &str = "a body with facets that are wound both ways";
