@@ -250,10 +250,10 @@ impl Block {
                 (got * sign - area).abs() <= area * 1e-6
             })
         };
-        full(1.0) || full(-1.0)
+        (full(1.0) || full(-1.0)) && self.is_closed()
     }
 
-    /// Is the mesh closed? The areas of [`Self::fills_its_bounds`] do not show
+    /// Is the mesh closed? The areas in [`Self::fills_its_bounds`] do not show
     /// it: a facet that is there two times replaces a missing one, and a small
     /// hole is less than the limit (#9252). A closed mesh in the sides of its
     /// bounds covers each side in full or not at all, so the two together prove
@@ -294,7 +294,7 @@ fn stands_past(world: &World, origin: &str, stated: &str) -> Option<String> {
         if !sides.is_empty() {
             return Ok(Some(format!("stands past the stock of setup '{origin}' by {}, seen in '{origin}'", sides.join(", "))));
         }
-        let open = matches!(there.shape, StockShape::FromModel { .. }) && !(there.fills_its_bounds() && there.is_closed());
+        let open = matches!(there.shape, StockShape::FromModel { .. }) && !there.fills_its_bounds();
         Ok(open.then(|| format!("can stand past the stock of setup '{origin}', a model that is not a plain full block")))
     };
     read().unwrap_or_else(|why| Some(format!("cannot be compared with the stock of setup '{origin}' ({why})")))

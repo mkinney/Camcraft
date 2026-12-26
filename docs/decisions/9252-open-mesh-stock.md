@@ -21,8 +21,12 @@ full block, and neither of them does it alone.
 - A count of equal facets. It finds row 1 of the issue only, and not a hole.
 - To repair the mesh and use it. The stock of the user must not change silently.
 
-**Known limits.** A correct block with gaps wider than 0.001 mm is held. The line
-says that the model is not a plain full block; to repair the mesh, or to use a
+**One question.** `fills_its_bounds` asks for the closed mesh itself. So each
+caller asks the two, also one that a later change adds.
+
+**Known limits.** A correct block with a gap beside an edge is held. The area
+check does this first, from a gap of `area * 2e-6 / edge`: 0.00016 mm on a side of
+80 x 80. A gap wider than 0.001 mm is always read as open. The line says that the model is not a plain full block; to repair the mesh, or to use a
 box stock, is the way round.
 
 **Cost to change later.** Small: one function and one condition.
