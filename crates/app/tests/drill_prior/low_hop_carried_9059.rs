@@ -13,12 +13,14 @@
 
 use camcraft_app::cl::MoveKind;
 use camcraft_app::commands::{
-    ActivateSetup, AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, SetSetupStockSource, SetStock,
+    ActivateSetup, AddTool, CreateOperation, CreatePatternFolder, CreateSetup, GenerateOperation, History, ImportModel,
+    SetPatternInstanceEnabled, SetSetupStockSource, SetStock,
 };
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::model;
 use camcraft_app::operation::SrcRef;
 use camcraft_app::posting;
+use camcraft_app::schema::{PatternKind, PatternOrder};
 use camcraft_app::setup_stock::StockSource;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::Tool;
@@ -30,6 +32,12 @@ use super::low_hop_beside_9001::{HOLDER, WELLS, catalog_tool, drill, slot};
 /// Setup1, its hole-to-hole rapid, and what the post says. Each later setup
 /// takes the stock that the setup before it leaves.
 fn run(setups: usize, ahead: &[(&str, f64, f64)]) -> (Vec<Warning>, usize, Result<(), String>) {
+    run_with(setups, ahead, None)
+}
+
+/// [`run`] with `Slot3` in a pattern folder of two copies, 200 mm apart, whose
+/// copy 1 is on or off as `copy_1` says.
+fn run_with(setups: usize, ahead: &[(&str, f64, f64)], copy_1: Option<bool>) -> (Vec<Warning>, usize, Result<(), String>) {
     let world = camcraft_app::world::new_world();
     let mut history = History::default();
     history.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"));
@@ -46,6 +54,15 @@ fn run(setups: usize, ahead: &[(&str, f64, f64)]) -> (Vec<Warning>, usize, Resul
     };
     for &(name, x, width) in ahead {
         add(&mut history, name, "Mill", SrcRef::Stock, slot(x, width));
+    }
+    if let Some(on) = copy_1 {
+        let row = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 200.0 };
+        let folder = CreatePatternFolder::new(&world, &row, PatternOrder::ByTool, &["Slot3".to_owned()]).expect("folder");
+        let key = folder.name().to_owned();
+        history.execute(&world, folder);
+        if !on {
+            history.execute(&world, SetPatternInstanceEnabled::new(&world, &key, 1, false).expect("copy 1"));
+        }
     }
     for k in 2..=setups {
         let (name, before) = (format!("Setup{k}"), format!("Setup{}", k - 1));
@@ -85,4 +102,17 @@ fn a_hop_through_what_an_earlier_setup_left_of_the_wall_holds_the_post() {
         let refusal = posted.expect_err(what);
         assert!(refusal.contains(&format!("shank/holder at move {link}")), "{what}: {refusal}");
     }
+}
+
+/// #9101: with copy 1 of its folder off, the program cuts the wall at the
+/// other copy only, so the wall stands here.
+#[test]
+fn a_hop_through_a_wall_that_only_the_other_copies_cut_in_an_earlier_setup_holds_the_post() {
+    let ahead = [WELLS[0], WELLS[1], WALL];
+    let (warns, _, posted) = run_with(2, &ahead, Some(true));
+    assert_eq!(warns, vec![], "each copy on");
+    assert!(posted.is_ok(), "each copy on: {posted:?}");
+    let (warns, link, posted) = run_with(2, &ahead, Some(false));
+    assert_eq!(warns, vec![Warning::ShankHit { at: link, part: false, point: None, short_mm: 0.0 }], "copy 1 off");
+    posted.expect_err("copy 1 off");
 }
