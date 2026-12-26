@@ -64,6 +64,30 @@ fn an_inward_sloped_floor_under_a_letter_that_goes_through_is_refused() {
     refused_for_each(&over_base(sheet), OPEN, "slope-sheet");
 }
 
+/// Two sloped floors close the hole of the letter together. The left one is a
+/// closed body that is wound the right way, the right one is a loose sheet.
+/// The first row shows that the two are the floor when the sheet looks up.
+#[test]
+fn an_inward_sheet_beside_a_right_body_under_a_letter_is_refused() {
+    let slope = 17_f64.to_radians().tan();
+    let wedge = |x0: f64, x1: f64| {
+        let lift = |p: Point3| Point3::new(p.x, p.y, if p.z > 0.0 { -14.0 - p.x * slope } else { -40.0 });
+        let cube = cube(Point3::new(x0, -11.0, -1.0), Point3::new(x1, 11.0, 1.0));
+        cube.facets.iter().map(|t| Triangle::new(lift(t.a), lift(t.b), lift(t.c))).collect::<Vec<_>>()
+    };
+    let top = || wedge(19.5, 41.0).into_iter().filter(|t| [t.a, t.b, t.c].iter().all(|p| p.z > -39.0));
+    let inwards = || top().map(|t| Triangle::new(t.a, t.c, t.b)).collect::<Vec<_>>();
+    // The order of the two floors in the mesh changes nothing.
+    let parts = |sheet: Vec<Triangle>| {
+        let (plate, body) = (grid(L, -10.0, 10.0), wedge(-1.0, 20.5));
+        [[plate.clone(), body.clone(), sheet.clone()].concat(), [plate, sheet, body].concat()]
+    };
+    for (i, (right, turned)) in parts(top().collect()).iter().zip(&parts(inwards())).enumerate() {
+        refused_for_each(right, "closes a hole of that outline", &format!("pair-right-{i}"));
+        refused_for_each(turned, OPEN, &format!("pair-inward-{i}"));
+    }
+}
+
 /// The base is a solid of its own, as the STEP reader gives it.
 #[test]
 fn an_inward_base_that_is_its_own_solid_is_refused() {
