@@ -42,13 +42,14 @@ fn holds(a: Rect, b: Rect) -> bool {
 }
 
 impl Plate {
-    /// The plate of the copy at `at`, one of the enabled copies `own`; none for a copy that has a block of its own.
-    pub(super) fn of(at: V, own: &[(u32, V)], block: Rect, bottom: f64) -> Option<Self> {
+    /// The plate of the copy at `at`; none for a copy that has a block of its own. `places` are all the places where the
+    /// program cuts, of this folder and of the others: each one past the first block shows a block there.
+    pub(super) fn of(at: V, places: &[V], block: Rect, bottom: f64) -> Option<Self> {
         if !on_the_first(block, at) {
             return None;
         }
         let mut beside: Vec<Rect> = Vec::new();
-        for r in own.iter().filter(|(_, c)| !on_the_first(block, *c)).filter_map(|(_, c)| met(block, sub(*c, at))) {
+        for r in places.iter().filter(|c| !on_the_first(block, **c)).filter_map(|c| met(block, sub(*c, at))) {
             if !beside.iter().any(|b| holds(*b, r)) {
                 beside.retain(|b| !holds(r, *b));
                 beside.push(r);
@@ -91,9 +92,9 @@ mod tests {
 
     const BLOCK: Rect = [-50.0, 50.0, -20.0, 20.0];
 
-    fn plate(at: f64, own: &[f64]) -> Option<Plate> {
-        let own: Vec<(u32, V)> = own.iter().zip(1..).map(|(y, n)| (n, [0.0, *y, 0.0])).collect();
-        Plate::of([0.0, at, 0.0], &own, BLOCK, 0.0)
+    fn plate(at: f64, places: &[f64]) -> Option<Plate> {
+        let places: Vec<V> = places.iter().map(|y| [0.0, *y, 0.0]).collect();
+        Plate::of([0.0, at, 0.0], &places, BLOCK, 0.0)
     }
 
     #[test]

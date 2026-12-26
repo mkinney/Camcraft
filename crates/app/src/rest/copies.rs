@@ -244,6 +244,11 @@ fn seen_by_each(world: &World, p: &Placing, chain: &Chain) -> Result<Option<Vec<
     if p.own.len() > MOST_COPIES {
         return Ok(None);
     }
+    // Where the program cuts so far: a block can stand at a copy of another folder too (#9270).
+    let ahead = chain.segments.iter().zip(&turns).flat_map(|(s, t)| {
+        s.ops.iter().filter(|a| a.cut && !p.with(a)).flat_map(move |a| p.places(a).into_iter().map(move |v| turned(t, v)))
+    });
+    let places: Vec<V> = p.own.iter().map(|(_, c)| *c).chain(ahead).collect();
     let (mut out, mut work) = (Vec::with_capacity(p.own.len()), 0usize);
     for (_, c) in &p.own {
         let mut met = false;
@@ -275,13 +280,13 @@ fn seen_by_each(world: &World, p: &Placing, chain: &Chain) -> Result<Option<Vec<
         if !met {
             return Ok(None);
         }
-        out.push((Chain { segments }, square.then(|| Plate::of(*c, &p.own, block, lo.z)).flatten()));
+        out.push((Chain { segments }, square.then(|| Plate::of(*c, &places, block, lo.z)).flatten()));
     }
     Ok(Some(out))
 }
 
-/// What the stamp of `name` holds beside the digest of its program ahead: the copies, and where each operation ahead cuts
-/// that does not cut them all in the same way. None when there is no such one, so no other stamp moves.
+/// What the stamp of `name` holds beside the digest of its program ahead: the copies, and where each operation ahead of
+/// another folder cuts. None when each one cuts all the copies in the same way, so no other stamp moves.
 pub(super) fn term(world: &World, name: &str, chain: &Chain) -> Option<u64> {
     let p = Placing::of(world, name)?;
     let declared = declares(world, chain);
@@ -304,7 +309,8 @@ pub(super) fn term(world: &World, name: &str, chain: &Chain) -> Option<u64> {
         for a in s.ops.iter().filter(|a| a.cut) {
             let same = p.lacks(a, &t).is_none();
             h.write_u8(u8::from(same));
-            if !same {
+            // One that cuts them all can have a place more, and a block stands there (#9270).
+            if !p.with(a) {
                 put(&mut p.places(a).into_iter(), &mut h);
             }
         }
