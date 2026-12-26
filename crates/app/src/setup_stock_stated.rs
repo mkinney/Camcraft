@@ -39,6 +39,7 @@
 //!   is inside it, so the post is held. This is so for the stock that the
 //!   simulation started on, and for the later stock (#9264). A later stock that
 //!   is the stated model itself, at the same place, does cover it.
+//!   A mesh that is not closed proves nothing (#9252).
 //!
 //! Provenance: our own design; plain re-clamp practice and standard geometry.
 //! No vendor material consulted.
@@ -47,6 +48,7 @@ use flecs_ecs::prelude::World;
 
 use crate::geometry::{Aabb, Point3, Triangle, transform_point};
 use crate::model;
+use crate::pick::winding::{BodyWinding, healed, winding_of};
 use crate::schema::Location;
 use crate::setup;
 use crate::setup_align;
@@ -260,7 +262,18 @@ impl Block {
                 (got * sign - area).abs() <= area * 1e-6
             })
         };
-        full(1.0) || full(-1.0)
+        (full(1.0) || full(-1.0)) && self.is_closed()
+    }
+
+    /// Is the mesh closed? The areas in [`Self::fills_its_bounds`] do not show
+    /// it: a facet that is there two times replaces a missing one, and a small
+    /// hole is less than the limit (#9252). A closed mesh in the sides of its
+    /// bounds covers each side in full or not at all, so the two together prove
+    /// the full block. The gaps up to `TOL` are closed first: a T-vertex is no
+    /// hole.
+    fn is_closed(&self) -> bool {
+        let read = winding_of(&healed(&self.facets, TOL).facets);
+        !read.bodies.is_empty() && read.bodies.iter().all(|b| matches!(b, BodyWinding::Outward | BodyWinding::InsideOut))
     }
 
     /// Is `other` the same body at the same place? The facets are compared in

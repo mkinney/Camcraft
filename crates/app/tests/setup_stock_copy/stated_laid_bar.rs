@@ -168,9 +168,20 @@ fn a_later_model_with_a_notch_in_its_outline_does_not_post() {
     let part = |x: (f64, f64), y: (f64, f64)| cube(Point3::new(x.0, y.0, 0.0), Point3::new(x.1, y.1, 12.0)).facets.to_vec();
     let notch = [part((-40.0, 10.0), (-40.0, 40.0)), part((10.0, 40.0), (20.0, 40.0)), part((10.0, 40.0), (-40.0, -20.0))].concat();
     let full = part((-40.0, 40.0), (-40.0, 40.0));
-    for (what, model, first, held) in
-        [("a notch", &notch, 30.0, true), ("a notch, over a low Setup1", &notch, 12.0, true), ("a full block", &full, 30.0, false)]
-    {
+    // The top of the full block has X-20..10 two times, and X10..40 is not there
+    // (#9252): the area is right, and the mesh is open.
+    let on_top = |f: &Triangle| [f.a, f.b, f.c].iter().all(|p| p.z > 11.0);
+    let top = |x: (f64, f64)| part(x, (-40.0, 40.0)).into_iter().filter(on_top).collect::<Vec<_>>();
+    let sides: Vec<Triangle> = full.iter().filter(|f| !on_top(f)).copied().collect();
+    let open = [sides.clone(), top((-40.0, -20.0)), top((-20.0, 10.0)), top((-20.0, 10.0))].concat();
+    let closed = [sides, top((-40.0, -20.0)), top((-20.0, 10.0)), top((10.0, 40.0))].concat();
+    for (what, model, first, held) in [
+        ("a notch", &notch, 30.0, true),
+        ("a notch, over a low Setup1", &notch, 12.0, true),
+        ("a full block", &full, 30.0, false),
+        ("an open top", &open, 30.0, true),
+        ("the same top, closed", &closed, 30.0, false),
+    ] {
         let mut j = Job::new(FIRST);
         let left = Location { pos: Point3::new(-15.0, 0.0, 0.0), ..Default::default() };
         j.h.execute(&j.world, SetStock::new(&j.world, sized(50.0, 80.0, first), left).expect("stock"));
