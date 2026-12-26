@@ -11,7 +11,9 @@
 - The stock that stands is the reading of law (d6) (#9001): what the program
   ahead left, else the raw solid, less what this path cut before the rapid.
 - Each leaning rapid is read, not the lateral ones alone. A rapid straight up its
-  own axis is not read: the stack goes back through the place where it stood.
+  own axis goes back through the place where the stack stood, but the far end of
+  the holder goes into new space. There the law reads that new space alone: each
+  far end, drawn out by the length of the run.
 - Each multi-axis operation that is not a rotary one is stale one time
   (`stamp_9056`). The five-axis example is rebuilt: its NC file is the same.
 
@@ -26,13 +28,22 @@ column under a lean. Law (c) does the same.
   stays unread.
 - The enclosing column of the band (`tilt_band::lean`): it is wider than the
   band, and a holder beside a wall would be refused.
+- No reading of a run up the own axis, as the first head of the PR had it: a
+  holder went 6.9 mm deep through a wall with no finding.
+- That run read as each other rapid when the stack is clear at its start: a run
+  that starts in stock and then meets more stock has no finding.
+- Stock under an overhang of the part read as solid until a cut goes below it: a
+  stock with the shape of a casting has real air there, and the height of a cell
+  can not show it. A correct first approach would be refused.
 - A salt that asks for the lowest rim: the poses are in the path, not in the
   parameters.
 
 **Not covered.** The rim of the cutter itself on a leaning rapid. A cut of this
 path is read as a vertical disc about its tip, also where the feed leaned, as law
 (c) reads it. A sliver of stock thinner than half a cell (0.25 mm at most on raw
-stock) can pass between the points of the lattice.
+stock) can pass between the points of the lattice. Raw stock under an overhang of the
+part is read as air, also where nothing cut it. Law (d) has the same limit
+(`rapids_posed`), so no law names a holder in that stock.
 
 **Measured.** A Multi-Axis Contour from an edge to the opposite one was refused
 before this change, with a clear link too: law (c3) reads the whole turn of the

@@ -161,4 +161,3 @@ fn the_turn_to_the_second_edge_holds_this_job_with_a_clear_link_too() {
     assert_eq!((done.rapids, done.cuts), (vec![], vec![Warning::SweepHit { at: plunge, part: true }]));
     assert!(done.posted.is_err());
 }
-

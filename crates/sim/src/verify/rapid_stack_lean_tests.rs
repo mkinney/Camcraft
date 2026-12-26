@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::geo2d::{Loop, Region};
-use crate::geometry::{Mesh, cube};
+use crate::geometry::{Mesh, Triangle, cube};
 use crate::stock_sim::{Columns, Dexel};
 use crate::tools::ToolGeom;
 use crate::verify::verify;
@@ -149,15 +149,73 @@ fn a_held_pose_and_a_turn_are_read() {
     assert_eq!(judged(vec![start, hop(36.0, lean(50.0))], &tool(50.0), Mode::Boundary, None), hit(1), "between two leans");
 }
 
-/// Down through the block is a hit in any direction, and a run back up the
-/// tool's own axis is not read.
+/// Down through the block is a hit in any direction. A run back up the tool's
+/// own axis is clear here: the far end of the holder starts over the block.
 #[test]
-fn a_run_up_the_own_axis_is_not_read_and_one_down_it_is() {
+fn a_run_up_the_own_axis_reads_the_far_end_alone_and_one_down_it_the_stack() {
     let s = 45f64.to_radians().sin();
     let (low, high) = ((0.0, 0.0, 31.0), (0.0, 40.0 * s, 31.0 + 40.0 * s));
     assert_eq!(one(go(MoveKind::Rapid, high, low, lean(45.0)), 50.0), hit(0));
     assert_eq!(one(go(MoveKind::Rapid, low, high, lean(45.0)), 50.0), vec![]);
     assert_eq!(one(go(MoveKind::Rapid, low, (0.0, 0.0, 80.0), lean(45.0)), 50.0), hit(0), "straight up is across the lean");
+}
+
+/// `mm` up the axis `deg` from the tip `from`.
+fn lift(from: (f64, f64, f64), deg: f64, mm: f64) -> Move {
+    let (s, c) = deg.to_radians().sin_cos();
+    go(MoveKind::Rapid, from, (from.0, from.1 + mm * s, from.2 + mm * c), lean(deg))
+}
+
+/// The far end of the holder goes where the stack never stood. At the start the
+/// low rim of the far end is at Y 43.8, Z 28.5 (45 degrees) and Y 44.5, Z 17.9
+/// (60 degrees).
+#[test]
+fn a_run_up_the_own_axis_into_a_wall_is_named() {
+    let named = |m: Move, wall: f64| judged(vec![m], &tool(50.0), Mode::Boundary, Some(&grid(|c| c.y < wall)));
+    assert_eq!(named(lift((0.0, 0.0, 20.0), 45.0, 10.0), 44.5), hit(0), "0.8 mm in the wall");
+    assert_eq!(named(lift((0.0, 0.0, 21.0), 60.0, 10.0), 45.0), hit(0), "12 mm in the wall");
+    assert_eq!(named(lift((0.0, 0.0, 21.0), 60.0, 10.0), 80.0), vec![], "no wall in the block");
+    assert_eq!(named(lift((0.0, 0.0, 21.0), 60.0, 0.1), 46.0), vec![], "it stops short of the wall");
+}
+
+/// The same with no program ahead: this path mills the block up to a wall at
+/// Y 44, then leans and runs up its axis. At the start the stack is clear.
+#[test]
+fn a_run_up_the_own_axis_into_a_wall_this_path_left_is_named() {
+    let t = ToolGeom { flute_len: 30.0, ..tool(50.0) };
+    let run = |to: f64| {
+        let rows = (0..=45).map(|k| -50.0 + 2.0 * f64::from(k)).chain([to - 3.0]);
+        let mut moves: Vec<Move> = rows.map(|y| go(MoveKind::Feed, (-50.0, y, 5.0), (50.0, y, 5.0), None)).collect();
+        moves.push(go(MoveKind::Rapid, (0.0, -20.0, 80.0), (0.0, -20.0, 80.0), lean(60.0)));
+        moves.push(lift((0.0, -20.0, 15.0), 60.0, 40.0));
+        (moves.len() - 1, judged(moves, &t, Mode::Boundary, None))
+    };
+    let (at, named) = run(44.0);
+    assert_eq!(named, hit(at), "6.9 mm under the top of the wall");
+    assert_eq!(run(50.0).1, vec![], "no wall is left");
+}
+
+/// A stack that stands in stock at the start is law (c)'s, but the stock past
+/// its far end is this law's.
+#[test]
+fn a_run_up_the_own_axis_that_starts_in_stock_is_read_past_the_far_end() {
+    let (solid, outline) = block();
+    let t = tool(50.0);
+    let cx = VerifyContext { stock: Some(&outline), region: &outline, tool: &t, mode: Mode::Boundary, stock_top_z: 30.0, gouge_tol: 0.01, z_tol: 1e-3, ..Default::default() };
+    let stock = StandingStock { solid: Some(&solid.facets), outline: Some(&outline), prior: None };
+    let path = Toolpath::new(vec![lift((0.0, -30.0, 12.0), 60.0, 10.0)]);
+    let mut w = Vec::new();
+    leaning_stack_hits(&path, &cx, &[], &leaning_stack_suspects(&path, &cx), &stock, &mut w);
+    assert_eq!(w, hit(0));
+}
+
+#[test]
+fn the_new_space_of_a_run_up_the_axis_is_each_far_end() {
+    assert_eq!(far_ends(&[(8.0, 3.0, 4.0), (12.0, 25.0, 25.0)], 40.0), vec![(37.0, 25.0, 40.0)], "the holder holds the shank");
+    assert_eq!(far_ends(&[(8.0, 10.0, 4.0), (12.0, 5.0, 25.0)], 40.0), vec![(12.0, 10.0, 40.0), (37.0, 5.0, 40.0)], "a wide shank does not");
+    assert_eq!(far_ends(&[(8.0, 3.0, 4.0), (20.0, 25.0, 10.0)], 40.0), vec![(12.0, 3.0, 8.0), (30.0, 25.0, 40.0)], "a gap is read");
+    assert_eq!(far_ends(&[(8.0, 3.0, 4.0), (12.0, 3.0, 4.0)], 1.0), vec![(16.0, 3.0, 1.0)], "one width is one band");
+    assert_eq!(far_ends(&[(8.0, 3.0, 4.0)], 0.0), vec![], "no run");
 }
 
 /// The part hangs over the whole holder: that column reads as stock to the

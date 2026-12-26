@@ -20,38 +20,43 @@
 //! part itself is the solid law's (b2), which sweeps the whole stack of each
 //! rapid.
 //!
-//! A straight rapid along its own axis, away from the tip, is not read: the
-//! stack goes back through the place where it stood, and law (c) reads the
-//! feed that put it there.
+//! A straight rapid along its own axis, away from the tip, goes back through
+//! the place where the stack stood, and law (c) reads the feed that put it
+//! there. Only the far end of a band goes into new space. So that rapid is read
+//! as the bands' far ends drawn out by the length of the run ([`far_ends`]):
+//! the exact new space, at one pose.
 //!
 //! The finding is [`Warning::ShankHit`]. What can not be read (a number that is
-//! not finite, a lattice of more than [`MAX_POINTS`] points, a rapid too long
+//! not finite, a lattice of too many points, a rapid too long
 //! for the pose count) proves nothing: the rapid is named.
 //!
 //! Limits. A sliver of stock that is thinner than half a cell can pass between
 //! the points of the lattice. A cut of this path is a vertical disc of the
 //! cutter's radius about its tip, also where the feed leaned, as law (c) reads
-//! it. The flutes are not read: they are the cutter, law (d)'s.
+//! it. The flutes are not read: they are the cutter, law (d)'s. Raw stock under
+//! an overhang of the part is read as air also where nothing cut it: a column
+//! can not tell the two apart. Law (d) has the same limit.
 
 use super::midpose::{self, Pose};
 use super::probe::Cutter;
 use super::rapid_stack::StandingStock;
 use super::rest::Rest;
 use super::stock_top_shell::closed_shell;
-use super::tilt_band::{self, LineMeet};
-use super::traverse_solids::top_over;
+use super::tilt_band;
 use super::types::{Mode, VerifyContext, Warning};
 use super::upright::is_upright;
 
 use crate::cl::{normalize_axis, Move, MoveKind, Toolpath};
 use crate::geo2d::Point2;
-use crate::geometry::{Point3, Triangle};
+use crate::geometry::Point3;
+
+#[path = "rapid_stack_lattice.rs"]
+mod lattice;
+use lattice::{cell_tops, Lattice, Points};
 
 /// The most travel at the stack's far end between two poses, mm:
 /// [`midpose`]'s own interval. A wider one is a walk at its count cap.
 const STEP: f64 = 0.5;
-/// The most lattice points one rapid is read at; past it the rapid is named.
-const MAX_POINTS: f64 = 4_000_000.0;
 /// The ladder that the overhang planes are rounded up to, mm
 /// ([`super::rapids_posed`]'s).
 const PLANE: f64 = 0.5;
@@ -80,19 +85,34 @@ fn bands(cx: &VerifyContext) -> Vec<Band> {
 /// upright, a pose that is no direction included.
 fn reads(m: &Move, pose: (Pose, Pose)) -> bool {
     let off = |a: Pose| a.is_some_and(|a| normalize_axis(a).is_none_or(|a| !is_upright(&a)));
-    m.kind == MoveKind::Rapid && (off(pose.0) || off(pose.1)) && !withdraws(m, pose)
+    m.kind == MoveKind::Rapid && (off(pose.0) || off(pose.1))
 }
 
-/// Whether `m` is a straight run up its own axis under one pose.
-fn withdraws(m: &Move, pose: (Pose, Pose)) -> bool {
-    let Some(a) = pose.1.and_then(normalize_axis) else { return false };
+/// The unit axis and the length of `m` where it is a straight run up its own
+/// axis under one pose.
+fn withdraws(m: &Move, pose: (Pose, Pose)) -> Option<([f64; 3], f64)> {
+    let a = pose.1.and_then(normalize_axis)?;
     if m.arc.is_some() || midpose::change(pose.0, pose.1).is_some() {
-        return false;
+        return None;
     }
     let d = [m.to.x - m.from.x, m.to.y - m.from.y, m.to.z - m.from.z];
     let h = d[0] * a[0] + d[1] * a[1] + d[2] * a[2];
     let off = [d[0] - a[0] * h, d[1] - a[1] * h, d[2] - a[2] * h];
-    h >= 0.0 && off[0].hypot(off[1]).hypot(off[2]) <= LIFT_TOL
+    (h >= 0.0 && off[0].hypot(off[1]).hypot(off[2]) <= LIFT_TOL).then_some((a, h))
+}
+
+/// The space that `bands` enter on a run of `run` up their own axis, as bands
+/// at the start of the run: each far end drawn out by `run`, up to the next
+/// band that is as wide and ends farther out. Past that one, the wide band's
+/// own place and its own far end hold the narrow one.
+fn far_ends(bands: &[Band], run: f64) -> Vec<Band> {
+    let far = |&(above, r, len): &Band| {
+        let end = above + len;
+        let wide = bands.iter().filter(|b| b.1 >= r && b.0 + b.2 > end);
+        let to = wide.map(|b| b.0).fold(end + run, f64::min);
+        (to > end).then_some((end, r, to - end))
+    };
+    bands.iter().filter_map(far).collect()
 }
 
 /// The tip and the axis along `m`, both ends included, and the most travel of
@@ -182,12 +202,20 @@ fn read(m: &Move, pose: (Pose, Pose), bands: &[Band], cx: &VerifyContext) -> Rea
     if !top.is_finite() {
         return Reading::Unread;
     }
+    let excess = cx.model_excess.max(0.0);
+    if let Some((a, run)) = withdraws(m, pose) {
+        return match low_bands(&far_ends(bands, run), &[(m.from, a)], excess, top) {
+            None => Reading::Unread,
+            Some(p) if p.is_empty() => Reading::Clear,
+            Some(p) => Reading::Low(p),
+        };
+    }
     let Some((at, widest)) = places(m, pose, reach, cx.gouge_tol) else { return Reading::Unread };
     // A walk at its count cap: between two of its poses the stack can come
     // lower by that much, so only a rapid that is clear by more is clear.
     let coarse = widest > STEP + 1e-6;
     let top = if coarse { top + widest } else { top };
-    match low_bands(bands, &at, cx.model_excess.max(0.0), top) {
+    match low_bands(bands, &at, excess, top) {
         None => Reading::Unread,
         Some(p) if p.is_empty() => Reading::Clear,
         Some(_) if coarse => Reading::Unread,
@@ -249,106 +277,6 @@ pub fn leaning_stack_hits(
     }
 }
 
-/// The lattice that a rapid is read on: `nx` by `ny` cells of side `cell`, the
-/// first with its corner at `(x0, y0)`. `(ix, iy)` is the place of that cell on
-/// the grid of the program ahead.
-struct Lattice {
-    x0: f64,
-    y0: f64,
-    cell: f64,
-    nx: usize,
-    ny: usize,
-    ix: usize,
-    iy: usize,
-}
-
-impl Lattice {
-    /// The lattice under the `placed` bands; `Ok(None)` is off the grid of the
-    /// program ahead, and an error is a lattice that can not be read.
-    fn under(placed: &[Placed], stock: &StandingStock<'_>) -> Result<Option<Self>, ()> {
-        let span = |f: &dyn Fn(&Placed) -> f64| placed.iter().map(f).fold(f64::INFINITY, f64::min);
-        let (x0, x1) = (span(&|p| p.c.x - p.r), -span(&|p| -(p.c.x + p.r)));
-        let (y0, y1) = (span(&|p| p.c.y - p.r), -span(&|p| -(p.c.y + p.r)));
-        // The grid of the program ahead on its own cells, else an eighth of
-        // the narrowest band over the bands' own box.
-        let (ox, oy, cell, most) = match stock.prior {
-            Some(p) => (p.origin().x, p.origin().y, p.cell(), (p.nx() as f64, p.ny() as f64)),
-            None => (x0, y0, (span(&|p| p.band.1) / 8.0).clamp(0.2, 0.5), (f64::INFINITY, f64::INFINITY)),
-        };
-        if !(cell > 0.0 && [cell, ox, oy, x0, x1, y0, y1].iter().all(|v| v.is_finite())) {
-            return Err(());
-        }
-        let first = |v: f64, o: f64| ((v - o) / cell).floor().max(0.0);
-        let last = |v: f64, o: f64, n: f64| ((v - o) / cell).ceil().min(n);
-        let (ix, iy) = (first(x0, ox), first(y0, oy));
-        let (nx, ny) = (last(x1, ox, most.0) - ix, last(y1, oy, most.1) - iy);
-        if nx < 1.0 || ny < 1.0 {
-            return Ok(None);
-        }
-        // A corner and a centre for each cell.
-        let points = (nx + 1.0) * (ny + 1.0) * 2.0;
-        if points.is_nan() || points > MAX_POINTS {
-            return Err(());
-        }
-        Ok(Some(Self { x0: ox + ix * cell, y0: oy + iy * cell, cell, nx: nx as usize, ny: ny as usize, ix: ix as usize, iy: iy as usize }))
-    }
-}
-
-/// The points of a lattice, `shift` cells in from its corner: the corners of
-/// the cells (0) or their centres (0.5), with the lowest and the highest height
-/// at which a band stands on each. No band is `(inf, -inf)`.
-struct Points {
-    x0: f64,
-    y0: f64,
-    cell: f64,
-    nx: usize,
-    ny: usize,
-    span: Vec<(f64, f64)>,
-}
-
-impl Points {
-    fn new(l: &Lattice, shift: f64, extra: usize) -> Self {
-        let (nx, ny) = (l.nx + extra, l.ny + extra);
-        Self { x0: l.x0 + shift * l.cell, y0: l.y0 + shift * l.cell, cell: l.cell, nx, ny, span: vec![(f64::INFINITY, f64::NEG_INFINITY); nx * ny] }
-    }
-
-    fn at(&self, ix: usize, iy: usize) -> Point2 {
-        Point2::new(self.x0 + ix as f64 * self.cell, self.y0 + iy as f64 * self.cell)
-    }
-
-    /// Lay `p` over the points; `tops` also keeps the highest heights.
-    fn lay(&mut self, p: &Placed, tops: bool) {
-        let (above, r, len) = p.band;
-        let range = |c: f64, o: f64, n: usize| {
-            let lo = ((c - p.r - o) / self.cell).ceil().max(0.0);
-            let hi = ((c + p.r - o) / self.cell).floor().min(n as f64 - 1.0);
-            if hi < lo { 0..0 } else { lo as usize..hi as usize + 1 }
-        };
-        let (xs, ys) = (range(p.c.x, self.x0, self.nx), range(p.c.y, self.y0, self.ny));
-        // The band upside down: its lowest point is the band's highest.
-        let down = [p.a[0], p.a[1], -p.a[2]];
-        let col = tilt_band::lean(&p.a, above, r, len);
-        for iy in ys {
-            for ix in xs.clone() {
-                let q = self.at(ix, iy);
-                let (dx, dy) = (q.x - p.tip.x, q.y - p.tip.y);
-                let low = match tilt_band::line_meets(&p.a, above, r, len, dx, dy) {
-                    LineMeet::Miss => continue,
-                    LineMeet::Hit { z_min } => z_min,
-                    LineMeet::Enclosure { .. } => col.lo - col.dip,
-                };
-                let high = match tops.then(|| tilt_band::line_meets(&down, above, r, len, dx, dy)) {
-                    Some(LineMeet::Hit { z_min }) => -z_min,
-                    _ => col.hi + col.dip,
-                };
-                if let Some(s) = self.span.get_mut(iy * self.nx + ix) {
-                    *s = (s.0.min(p.tip.z + low), s.1.max(p.tip.z + high));
-                }
-            }
-        }
-    }
-}
-
 /// Whether one of the `placed` bands meets stock that stands before move `at`.
 fn meets(rest: &Rest, stock: &StandingStock<'_>, at: usize, placed: &[Placed]) -> bool {
     let cx = rest.cx();
@@ -406,31 +334,6 @@ fn meets(rest: &Rest, stock: &StandingStock<'_>, at: usize, placed: &[Placed]) -
             of(&centres, ix, iy) || [(0, 0), (1, 0), (0, 1), (1, 1)].iter().any(|&(dx, dy)| of(&corners, ix + dx, iy + dy))
         })
     })
-}
-
-/// The highest that the closed shell `solid` stands over each cell of `l`;
-/// `-inf` where it does not stand.
-fn cell_tops(solid: &[Triangle], l: &Lattice) -> Vec<f64> {
-    let mut tops = vec![f64::NEG_INFINITY; l.nx * l.ny];
-    let half = l.cell * 0.5;
-    for t in solid {
-        let range = |v: [f64; 3], o: f64, n: usize| {
-            let lo = v.iter().copied().fold(f64::INFINITY, f64::min);
-            let hi = v.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-            let first = ((lo - o) / l.cell).floor() - 1.0;
-            let last = ((hi - o) / l.cell).ceil() + 1.0;
-            first.clamp(0.0, n as f64) as usize..last.clamp(0.0, n as f64) as usize
-        };
-        for iy in range([t.a.y, t.b.y, t.c.y], l.y0, l.ny) {
-            for ix in range([t.a.x, t.b.x, t.c.x], l.x0, l.nx) {
-                let c = Point2::new(l.x0 + (ix as f64 + 0.5) * l.cell, l.y0 + (iy as f64 + 0.5) * l.cell);
-                if let (Some(z), Some(top)) = (top_over(std::iter::once(t), c, c, half), tops.get_mut(iy * l.nx + ix)) {
-                    *top = top.max(z);
-                }
-            }
-        }
-    }
-    tops
 }
 
 #[cfg(test)]
