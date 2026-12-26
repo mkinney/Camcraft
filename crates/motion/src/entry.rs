@@ -42,6 +42,9 @@ pub enum Entry3D {
     Arc,
 }
 
+#[doc(hidden)]
+pub static PROBE_CLOSE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// One helical dive between two planes: at least one full turn (split
 /// into half-circle arcs so no move is a zero-sweep full circle), Z
 /// descending linearly with the orbit. The builder must stand at `xy`
@@ -72,7 +75,7 @@ pub(crate) fn helix_about(
     feed: f64,
     ccw: bool,
 ) {
-    let near = Point2::new(lattice(xy.x), lattice(xy.y));
+    let near = if PROBE_CLOSE.load(std::sync::atomic::Ordering::SeqCst) { xy } else { Point2::new(lattice(xy.x), lattice(xy.y)) };
     helix_through(b, xy, near, center, z0, z1, turns, feed, ccw);
 }
 

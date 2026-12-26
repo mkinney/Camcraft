@@ -35,6 +35,8 @@ mod helix_link;
 mod helix_next_level;
 #[path = "contour_avoid_ring_start/perpendicular_lead.rs"]
 mod perpendicular_lead;
+#[path = "contour_avoid_ring_start/probe_9221.rs"]
+mod probe_9221;
 
 const STEP: f64 = 4.0;
 pub(super) const R: f64 = 3.0;
