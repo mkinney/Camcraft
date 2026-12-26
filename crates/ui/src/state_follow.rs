@@ -35,6 +35,9 @@ struct Caret {
 
 impl State {
     pub(crate) fn follow_the_document(&mut self) {
+        // First (#8281): it can move a block with its work zero, and then it
+        // counts the document on. The lines below read both.
+        self.follow_with_proposed_stock_and_tell();
         // No operation page draws now that would bring its draft up to date.
         if !matches!(self.pane_target(), UiTarget::Operation(_)) {
             self.sync_ops_ui();
@@ -42,7 +45,6 @@ impl State {
         self.note_moved_zero();
         self.say_applied_edits();
         self.start_waiting_mode();
-        self.follow_with_proposed_stock();
     }
 }
 
@@ -64,7 +66,7 @@ impl State {
             }
             let Some(action) = self.hold_for_caret(action) else { continue };
             let _span = crate::frame_cost::span("commands/run");
-            self.run(action);
+            self.run_queued(action);
         }
         false
     }

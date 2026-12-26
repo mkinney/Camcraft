@@ -92,6 +92,7 @@ pub struct UpdateModel {
     threads: crate::modeled_threads::Swap,
     /// #8636: the pattern folders that a new shape asks to review, as after a turn.
     folders: super::turn_places::Folders,
+    wcs: super::wcs_follow_stock::WcsFollow, // #8281: origins anchored on a rewritten copy, moved with it
 }
 
 impl UpdateModel {
@@ -146,6 +147,7 @@ impl UpdateModel {
         let copies = stock_copies(world, name);
         let folders = folders::asked(world, name, &entity, &copies, &mesh);
         Ok(UpdateModel {
+            wcs: super::wcs_follow_stock::WcsFollow::of_copies(world, &copies, &mesh.facets)?,
             name: name.to_string(),
             mesh,
             prev_facets: model::facets_of(world, &entity),
@@ -351,9 +353,11 @@ impl Command for UpdateModel {
         self.marks.write(world, true);
         self.follow.write(world, true);
         super::turn_places::write_folders(world, &self.folders, true);
+        self.wcs.apply(world);
     }
 
     fn invert(&self, world: &World) {
+        self.wcs.invert(world);
         if let Some(entity) = model::find_by_name(world, &self.name) {
             match &self.prev_facets {
                 Some(tris) => model::set_facets(world, &entity, tris.clone()),
