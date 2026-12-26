@@ -65,6 +65,7 @@ fn shells_that_overlap_leave_no_hollow() {
         ("one in the other", &[(0.0, 30.0), (12.0, 18.0)]),
         ("three in a chain", &[(20.0, 30.0), (5.0, 25.0), (0.0, 10.0)]),
         ("a chain with tops at one height", &[(20.0, 30.0), (5.0, 30.0), (0.0, 10.0)]),
+        ("tops and bottoms at one height", &[(0.0, 30.0), (20.0, 30.0), (0.0, 10.0)]),
     ] {
         // X3 is in a facet, and at X0.3 the two facets of each top meet.
         for x in [3.0, 0.3] {
@@ -104,19 +105,24 @@ fn a_torn_model_is_solid() {
     assert_eq!(at(&torn, &torn, 3.0), Some(f64::NEG_INFINITY), "the same mesh");
 }
 
-/// #9245: a part that is not closed meets a column with one surface only where
-/// its top or its bottom is missing. That column is solid, with and without
-/// another body in it.
+/// A leg without the two facets at the height `side`.
+fn open_at(z0: f64, z1: f64, side: f64) -> Vec<Triangle> {
+    let mut leg = slab(-10.0, 10.0, z0, z1);
+    leg.retain(|f| [f.a, f.b, f.c].iter().any(|p| (p.z - side).abs() > 1e-9));
+    assert_eq!(leg.len(), 10, "two facets at Z{side}");
+    leg
+}
+
+/// #9245: a part that is not closed does not go in and out in turn in a column
+/// where its top or its bottom is missing. That column is solid through all of
+/// the declared stock, also where another body in it has the two.
 #[test]
 fn a_missing_top_or_bottom_is_solid() {
-    // A leg without the two facets at the height `side`.
-    let open_at = |z0: f64, z1: f64, side: f64| {
-        let mut leg = slab(-10.0, 10.0, z0, z1);
-        leg.retain(|f| [f.a, f.b, f.c].iter().any(|p| (p.z - side).abs() > 1e-9));
-        assert_eq!(leg.len(), 10, "two facets at Z{side}");
-        leg
-    };
     for (what, facets) in [
+        ("open at its top, round a small closed body", [open_at(0.0, 30.0, 30.0), slab(-10.0, 10.0, 2.0, 5.0)].concat()),
+        ("open at its bottom, round a small closed body", [open_at(0.0, 30.0, 0.0), slab(-10.0, 10.0, 24.0, 28.0)].concat()),
+        // From the top down: an underside, then a top.
+        ("two open bodies, each without its far side", [open_at(12.0, 30.0, 30.0), open_at(0.0, 8.0, 0.0)].concat()),
         ("open at its top, in a closed body", [open_at(0.0, 18.0, 18.0), slab(-10.0, 10.0, 12.0, 30.0)].concat()),
         ("open at its bottom, in a closed body", [open_at(12.0, 30.0, 12.0), slab(-10.0, 10.0, 0.0, 18.0)].concat()),
         ("one body, open at its top", open_at(0.0, 30.0, 30.0)),
@@ -126,6 +132,28 @@ fn a_missing_top_or_bottom_is_solid() {
             assert_eq!(at(&facets, &lying_channel(), x), Some(20.0), "{what} at X{x}");
         }
     }
+    // A convex carried stock has one layer, and the missing top is over it.
+    assert_eq!(at(&open_at(0.0, 30.0, 30.0), &slab(-10.0, 10.0, 0.0, 10.0), 3.0), Some(30.0), "over a convex stock");
+}
+
+/// #9245: bodies that share whole faces are one closed shell, so the hollow
+/// between them stays one. The two sides of a face can be cut into other facets.
+#[test]
+fn bodies_that_share_a_face_keep_their_hollow() {
+    let wall = [(0.0, 10.0), (10.0, 20.0), (20.0, 30.0)].map(|(a, b)| slab(-10.0, -5.0, a, b)).concat();
+    let channel = [wall, slab(-5.0, 10.0, 20.0, 30.0), slab(-5.0, 10.0, 0.0, 10.0)].concat();
+    let read = shells(&channel);
+    assert_eq!((read.closed.len(), read.open.len()), (1, 0), "five boxes");
+    for x in [3.0, -7.0, 0.3] {
+        assert_eq!(at(&channel, &lying_channel(), x), Some(f64::NEG_INFINITY), "X{x}");
+    }
+    // The mirror image cuts the shared face into the same two facets.
+    let half = slab(0.0, 10.0, 0.0, 30.0);
+    let flip = |p: Point3| Point3::new(-p.x, p.y, p.z);
+    let mirrored = half.iter().map(|f| Triangle::new(flip(f.a), flip(f.c), flip(f.b)));
+    let both: Vec<Triangle> = half.iter().copied().chain(mirrored).collect();
+    let read = shells(&both);
+    assert_eq!((read.closed.len(), read.open.len()), (1, 0), "two mirrored boxes");
 }
 
 /// #9245: one closed shell whose surfaces do not go in and out in turn: all from

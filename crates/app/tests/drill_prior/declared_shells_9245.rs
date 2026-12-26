@@ -70,6 +70,7 @@ fn a_holder_in_a_declared_model_with_an_open_end_holds_the_post() {
     for (what, facets) in [
         ("open at X25 in a closed box", [open_at((-50.0, 25.0), 25.0), boxes(&[(20.0, 50.0)], 30.0)].concat()),
         ("open at X-25 in a closed box", [boxes(&[(-50.0, -20.0)], 30.0), open_at((-25.0, 50.0), -25.0)].concat()),
+        ("open at X25 round a small box", [open_at((-50.0, 25.0), 25.0), boxes(&[(-45.0, -40.0)], 30.0)].concat()),
         ("one box, open at X50", open_at((-50.0, 50.0), 50.0)),
         ("one box, open at X-50", open_at((-50.0, 50.0), -50.0)),
     ] {
@@ -77,13 +78,17 @@ fn a_holder_in_a_declared_model_with_an_open_end_holds_the_post() {
     }
 }
 
-/// The same open channel, as one shell and as two legs on a floor: the holder is
-/// in air, as with nothing declared.
+/// The same open channel, as one shell, as two legs on a floor, and as five boxes
+/// that share whole faces: the holder is in air, as with nothing declared.
 #[test]
 fn a_declared_model_with_the_same_channel_names_no_holder() {
     let mut parts = boxes(&[(-50.0, -20.0), (20.0, 50.0)], 30.0);
     parts.extend(boxes(&[(-20.0, 20.0)], 10.0));
-    for (what, facets) in [("one shell", channel_mesh().facets.to_vec()), ("three shells", parts)] {
+    let mut five = boxes(&[(-50.0, -20.0), (-20.0, 20.0), (20.0, 50.0)], 10.0);
+    for (a, b) in [(-50.0, -20.0), (20.0, 50.0)] {
+        five.extend(cube(Point3::new(a, -20.0, 10.0), Point3::new(b, 20.0, 30.0)).facets.iter().copied());
+    }
+    for (what, facets) in [("one shell", channel_mesh().facets.to_vec()), ("three shells", parts), ("five boxes", five)] {
         let d = job(facets);
         let (feed, warns, _) = d.verdict();
         assert!(!feed, "{what}: {warns:?}");
