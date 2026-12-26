@@ -33,14 +33,14 @@ use crate::geometry::Point3;
 use crate::pattern_folder::{enabled_offsets, folders};
 use crate::stock_sim::{self, CarryTurn};
 
-pub(super) type V = [f64; 3];
+pub(crate) type V = [f64; 3];
 
 /// Two places nearer than this (mm) are one place.
 const SAME: f64 = 1e-6;
 /// A moved path is rounded to the micron: its tool is this much wider (mm), so that a cut that is the same covers the same cells.
 pub(super) const ROUNDING: f64 = 2e-6;
 /// The most copies, and the most moves of all copies together, that are read one by one.
-const MOST_COPIES: usize = 256;
+pub(super) const MOST_COPIES: usize = 256;
 pub(super) const MOST_MOVES: usize = 1_000_000;
 
 pub(super) fn sub(a: V, b: V) -> V {
@@ -105,6 +105,11 @@ impl Placing {
 /// The places of the path of `name` beside its own one: the enabled copies of its folder.
 pub(super) fn shifts(world: &World, name: &str) -> Vec<V> {
     Placing::of(world, name).map_or_else(Vec::new, |p| p.own.into_iter().map(|(_, c)| c).filter(|c| !near(*c, [0.0; 3])).collect())
+}
+
+/// The places where the path of `name` is cut: its own one, or the enabled copies of its folder.
+pub(crate) fn places(world: &World, name: &str) -> Vec<V> {
+    Placing::of(world, name).map_or_else(|| vec![[0.0; 3]], |p| p.own.into_iter().map(|(_, c)| c).collect())
 }
 
 /// The setup that the chain leads to, when it crosses one and declares a block of its own.

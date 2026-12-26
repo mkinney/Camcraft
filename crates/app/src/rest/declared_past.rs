@@ -12,7 +12,7 @@
 
 use flecs_ecs::prelude::World;
 
-use super::copies::{V, shifts};
+use super::copies::{MOST_COPIES, V, places, shifts};
 use super::across::{self, Chain};
 use super::ahead::Ahead;
 use super::declared_over::cut_by;
@@ -45,10 +45,7 @@ impl DeclaredPast {
             return Ok(None);
         }
         let origin = crate::setup::effective(world, chain.origin());
-        let carried = stock_facets(world, origin.as_deref())?
-            .iter()
-            .map(|f| Triangle::new(turned(chain, f.a), turned(chain, f.b), turned(chain, f.c)))
-            .collect();
+        let carried = turned_facets(world, chain, origin.as_deref())?;
         Ok(Some(Self { declared: stock_facets(world, setup)?, carried, copies: copies.to_vec() }))
     }
 
@@ -65,8 +62,7 @@ impl DeclaredPast {
         let mut all = DeclaredGaps::of(dex, &self.declared, &self.carried)?;
         for c in &self.copies {
             camcraft_motion::cancel::check_inner().map_err(|e| e.to_string())?;
-            let to = |p: Point3| Point3::new(p.x - c[0], p.y - c[1], p.z - c[2]);
-            let seen = |f: &[Triangle]| f.iter().map(|f| Triangle::new(to(f.a), to(f.b), to(f.c))).collect::<Vec<_>>();
+            let seen = |f: &[Triangle]| f.iter().map(|f| Triangle::new(from_copy(f.a, *c), from_copy(f.b, *c), from_copy(f.c, *c))).collect::<Vec<_>>();
             let here = DeclaredGaps::of(dex, &seen(&self.declared), &seen(&self.carried))?;
             all = match (all, here) {
                 (Some(all), Some(here)) => Some(all.and(&here)?),
@@ -153,6 +149,51 @@ fn is_wider(world: &World, chain: &Chain, setup: Option<&str>) -> bool {
     }
     let bounds = (crate::model::stock_world_aabb_for(world, setup), across::carried_block(world, chain));
     !matches!(bounds, (Some(d), Ok(Some((lo, hi)))) if d.min.x >= lo.x - BAR_TOL && d.min.y >= lo.y - BAR_TOL && d.max.x <= hi.x + BAR_TOL && d.max.y <= hi.y + BAR_TOL)
+}
+
+/// The stock that the setup of `name` takes from an earlier one is inside these
+/// solids together, in the frame of `setup`: the uncut stock of the origin setup
+/// after the turns, and the block that `setup` declares (#9001). With them, the
+/// setups whose stocks they are. `None` when nothing is carried.
+///
+/// The path of a member of a pattern folder is posted at each enabled copy, so
+/// the solids are given as each of these places has them, in the frame of the
+/// path (#9212): what clears them all is clear at each copy.
+///
+/// # Errors
+/// A refused carry, a stock with no geometry, or too many copies to read.
+pub(crate) fn carried_solids(world: &World, name: &str, setup: Option<&str>) -> Result<Option<CarriedSolids>, String> {
+    let chain = across::chain_of(world, name, setup, false)?;
+    if !chain.crosses() {
+        return Ok(None);
+    }
+    let origin = crate::setup::effective(world, chain.origin());
+    let mut own = vec![(origin.clone(), turned_facets(world, &chain, origin.as_deref())?)];
+    if crate::setup_stock::has_declared_stock(world, setup) {
+        own.push((setup.map(str::to_owned), stock_facets(world, setup)?));
+    }
+    let places = places(world, name);
+    if places.len() > MOST_COPIES {
+        return Err(format!("{} copies are too many to read", places.len()));
+    }
+    let seen = |f: &[Triangle], c: V| f.iter().map(|f| Triangle::new(from_copy(f.a, c), from_copy(f.b, c), from_copy(f.c, c))).collect();
+    Ok(Some(places.iter().flat_map(|c| own.iter().map(|(setup, f)| (setup.clone(), seen(f, *c)))).collect()))
+}
+
+/// `p` as the copy at `c` has it in the frame of the first place.
+fn from_copy(p: Point3, c: V) -> Point3 {
+    Point3::new(p.x - c[0], p.y - c[1], p.z - c[2])
+}
+
+/// Each setup of [`carried_solids`] with the facets of its stock.
+pub(crate) type CarriedSolids = Vec<(Option<String>, Vec<Triangle>)>;
+
+/// The uncut stock of `origin`, the first setup of `chain`, in the consumer's frame.
+fn turned_facets(world: &World, chain: &Chain, origin: Option<&str>) -> Result<Vec<Triangle>, String> {
+    Ok(stock_facets(world, origin)?
+        .iter()
+        .map(|f| Triangle::new(turned(chain, f.a), turned(chain, f.b), turned(chain, f.c)))
+        .collect())
 }
 
 fn stock_facets(world: &World, setup: Option<&str>) -> Result<Vec<Triangle>, String> {
