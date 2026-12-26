@@ -28,8 +28,9 @@
 //! A body that the carve does not reach can still be the floor of a letter
 //! that goes through the part over it. When such a body does not tell its
 //! outside, its faces are turned to look up and given to the rules of the flat
-//! floor and of the closed hole. So they find what they find under a body that
-//! is wound the right way.
+//! floor and of the closed hole, together with the faces of the model: two
+//! bodies can close one hole. So they find what they find under a body that is
+//! wound the right way.
 //!
 //! Provenance: our own glue over `pick::winding` (its head names its
 //! sources). No vendor material consulted.
@@ -181,7 +182,12 @@ fn floor_under(
                 }
             }
         }
-        if floors.is_empty() || !hides(&floors) {
+        if floors.is_empty() {
+            return None;
+        }
+        // A body that tells its outside can close the other part of the hole.
+        floors.extend(solids.iter().flat_map(|solid| solid.iter().copied()));
+        if !hides(&floors) {
             return None;
         }
     }

@@ -62,7 +62,9 @@ plate, over a base body that is wholly under Bottom. The base is not cut, but
 its top is the floor of the engraving. So when a body that is not reached does
 not tell its outside, all its faces are turned to look up and given to the
 rules of the flat floor and of the closed hole. They find what they find under
-a base that is wound the right way, also a sloped floor and a loose sheet. Under
+a base that is wound the right way, also a sloped floor and a loose sheet. The
+faces of the model are given with them, because a right body and a faulty one
+can close one hole together. Under
 a flat block there is no letter to go through, so a void or a damaged body
 there carves as before. When the closed gaps show the outside, the other rules
 read the body, and it is no fault here.
