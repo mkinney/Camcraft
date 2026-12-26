@@ -112,7 +112,7 @@ fn shell_layers(facets: &[Triangle], xs: &[f64], ys: &[f64]) -> Vec<Layer> {
     let mut out: Vec<Layer> = Vec::new();
     for column in met.chunk_by(|a, b| a.0 == b.0) {
         let turns = turns(column);
-        if turns.len() % 2 == 0 && turns.iter().enumerate().all(|(i, t)| t.2 == (i % 2 == 0)) {
+        if turns.len().is_multiple_of(2) && turns.iter().enumerate().all(|(i, t)| t.2 == (i % 2 == 0)) {
             out.extend(turns.as_chunks::<2>().0.iter().map(|[top, bottom]| (top.0, top.1, bottom.1)));
         } else if let (Some(top), Some(bottom)) = (column.first(), column.last()) {
             out.push((top.0, top.1, bottom.1));
