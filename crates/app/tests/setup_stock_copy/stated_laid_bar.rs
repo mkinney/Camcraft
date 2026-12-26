@@ -213,6 +213,28 @@ fn one_stepped_model_that_each_setup_states_posts() {
     }
 }
 
+/// The stated model starts at Z25 over the bar, and at Z0 beside it. A later
+/// stock that starts between the top of the bar (Z20) and Z25 is held, as before
+/// #9264: the round never makes the lost part start higher than the flat top.
+#[test]
+fn a_part_that_starts_over_the_bar_does_not_lift_the_start_of_the_lost_part() {
+    let part = |y: (f64, f64), z: (f64, f64)| cube(Point3::new(-40.0, y.0, z.0), Point3::new(40.0, y.1, z.1)).facets.to_vec();
+    let bridge = [part((10.0, 14.0), (0.0, 30.0)), part((-10.0, 10.0), (25.0, 30.0))].concat();
+    for (z, held) in [(23.0, true), (19.0, false)] {
+        let mut j = Job::new(FIRST);
+        j.put("Setup1", Block(28.0, 30.0, 0.0), true);
+        j.face("Setup1", "Face1", 28.0);
+        j.lay("Setup2", "Setup1", Bar(20.0), true);
+        j.h.execute(&j.world, ImportModel::from_mesh("blank", Mesh { facets: bridge.clone().into(), solids: Default::default() }));
+        j.own("Setup3", "Setup2", StockShape::FromModel { source: "blank".into() }, 0.0);
+        j.lay("Setup4", "Setup3", Block(28.0, 30.0 - z, z), true);
+        j.drill("Setup4", "DrillLast", 30.0);
+        let lines = j.lines();
+        assert_eq!(lines.len(), usize::from(held), "from Z{z}: {lines:?}");
+        assert!(lines.iter().all(|l| l.contains("starts over a part of that material")), "from Z{z}: {lines:?}");
+    }
+}
+
 /// A body that stands only beside the bar, but inside its bounds, is held by the
 /// bounds, as before #9264: the bar is turned in the plan, and the block is at
 /// the corner of its bounds.

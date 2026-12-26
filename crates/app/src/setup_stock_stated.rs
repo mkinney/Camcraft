@@ -362,9 +362,10 @@ fn not_covered(world: &World, lost: &Lost, stands: &str) -> Option<String> {
         if matches!(own.shape, StockShape::FromModel { .. }) && !own.fills_its_bounds() && !own.is_same(&block) {
             return Ok(Some("is a model that is not a plain full block, so it is not sure that it covers that block".to_owned()));
         }
-        let over = |low: &Block| match &low.bar {
-            Some(bar) => bar.lost_from(&block.facets).unwrap_or(block.bounds.min.z),
-            None => low.bounds.max.z.max(block.bounds.min.z),
+        // The round top of a bar can only make the lost part start lower.
+        let over = |low: &Block| {
+            let flat = low.bounds.max.z.max(block.bounds.min.z);
+            low.bar.as_ref().map_or(flat, |bar| bar.lost_from(&block.facets).map_or(block.bounds.min.z, |z| z.min(flat)))
         };
         let from = low.as_ref().map_or(block.bounds.min.z, over);
         let under = match &own.bar {
