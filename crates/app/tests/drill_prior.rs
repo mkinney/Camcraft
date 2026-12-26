@@ -27,6 +27,9 @@ mod flat_bottom_drill_3902;
 // #5766: a drill's hole-to-hole rapid at R over a faced top is air.
 #[path = "drill_prior/r_plane_after_face.rs"]
 mod r_plane_after_face;
+// #9001: a hole-to-hole rapid beside the block, the tip outside the stock.
+#[path = "drill_prior/low_hop_beside_9001.rs"]
+mod low_hop_beside_9001;
 // #8959: the holder and the shank on a hole-to-hole rapid below the stock top.
 #[path = "drill_prior/low_hop_stack_8959.rs"]
 mod low_hop_stack_8959;
@@ -38,9 +41,21 @@ mod declared_over_9073;
 // #9139: a declared block over an empty part of the carried stock.
 #[path = "drill_prior/declared_gaps_9139.rs"]
 mod declared_gaps_9139;
+// #9199: a declared block under the bottom of a carried stock that was cut through.
+#[path = "drill_prior/declared_under_9199.rs"]
+mod declared_under_9199;
+// #9214: the same block over the low side of a stepped model, turned side-on.
+#[path = "drill_prior/declared_step_9214.rs"]
+mod declared_step_9214;
 // #9140: a block that a setup in the middle of the carry declares.
 #[path = "drill_prior/declared_between_9140.rs"]
 mod declared_between_9140;
+// #9226: that block, where the simulation carries the stock past an old copy.
+#[path = "drill_prior/old_copy_between_9226.rs"]
+mod old_copy_between_9226;
+// #9001: a low hop beside a carried stock that does not fill its bounds.
+#[path = "drill_prior/low_hop_carried_9001.rs"]
+mod low_hop_carried_9001;
 // #7436: a drill on a stock-only setup reads the stock through an earlier Face.
 #[path = "drill_prior/r_plane_stock_source.rs"]
 mod r_plane_stock_source;
