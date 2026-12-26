@@ -44,6 +44,9 @@ mod declared_gaps_9139;
 // #9199: a declared block under the bottom of a carried stock that was cut through.
 #[path = "drill_prior/declared_under_9199.rs"]
 mod declared_under_9199;
+// #9214: the same block over the low side of a stepped model, turned side-on.
+#[path = "drill_prior/declared_step_9214.rs"]
+mod declared_step_9214;
 // #9245: a declared model whose shells overlap, over a carried channel.
 #[path = "drill_prior/declared_shells_9245.rs"]
 mod declared_shells_9245;
