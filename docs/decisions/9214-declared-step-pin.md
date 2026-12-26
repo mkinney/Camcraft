@@ -21,5 +21,11 @@ then turned side-on.
 -35), and the part is the block of the shared test fixture. The position of
 the tool against the material is the same.
 
+**The Retract plane:** The disc hops with its holder over the whole stock. The
+first form of the tests hopped low, over the wall that Setup1 cut down. Since
+#9001 the rapid law refuses that hop, because it does not read the cuts of an
+earlier setup (a known limit, on the safe side). The hop is correct: the holder
+has 4 mm of air. That refusal is #9278. These tests are for the feeds.
+
 **Cost to change later:** Low. The file uses the helpers of the tests of
 #9073, #9139 and #9140.

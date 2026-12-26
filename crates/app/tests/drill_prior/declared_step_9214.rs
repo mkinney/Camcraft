@@ -49,7 +49,9 @@ fn from_step(full: bool) -> Doc {
 
 /// Setup3 turned side-on about the centre of the models, `cz` over Z0: X is the
 /// old Z less `cz`, and Z is `cz` less the old X. The disc is in the old Z27, and
-/// its holder starts 18 mm under the top of the declared material.
+/// its holder starts 18 mm under the top of the declared material. It hops with
+/// the holder over the whole stock: a lower hop, over the wall that Setup1 cut
+/// down, is refused by the rapid law of #9001 (its known limit).
 fn turned_disc(d: &mut Doc, cz: f64, own: bool) {
     takes(d, "Setup3", "Setup2");
     let w = &d.world;
@@ -59,7 +61,7 @@ fn turned_disc(d: &mut Doc, cz: f64, own: bool) {
     }
     let mut p = disc_at(27.0 - cz, 28.0);
     if let OpParams::Circular { clearance_z, retract_z, top_z, bottom_z, .. } = &mut p {
-        (*clearance_z, *retract_z) = (Height::fixed(cz + 65.0), Some(Height::fixed(cz - 26.0)));
+        (*clearance_z, *retract_z) = (Height::fixed(cz + 65.0), Some(Height::fixed(cz + 65.0)));
         (*top_z, *bottom_z) = (Height::fixed(cz - 27.0), Height::fixed(cz - 30.0));
     }
     d.add("Disc", "Short", SrcRef::Stock, p);
