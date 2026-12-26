@@ -10,6 +10,8 @@
 //!   go past a setup in one carry (#8830), and then past the block of it too.
 //! - **What cannot be cut stands.** A tilted or rotary operation, and a clip that
 //!   the sim refuses, leave their material: more stock, never less.
+//! - **A cut is where the post writes it.** A member of a pattern folder is cut at
+//!   each copy that is on, and not at copy 1 when that is off (#9249).
 //! - **Each setup on the way counts**, also one with no operation that can be
 //!   read. A new block ends all that was before it.
 //! - **A setup that the program enters has its block**, also when it only probes
@@ -21,9 +23,12 @@
 
 use flecs_ecs::prelude::{Entity, World};
 
+use crate::cl::Toolpath;
+use crate::cl::transform::translate;
 use crate::geo2d::Point2;
 use crate::geometry::{Aabb, Mesh, Point3, Triangle, transform_point};
 use crate::model;
+use crate::posting::pattern::placed_sections;
 use crate::schema::Location;
 use crate::setup_stock;
 use crate::stock::StockShape;
@@ -179,12 +184,20 @@ impl<'a> Way<'a> {
         }
     }
 
-    fn cut(&mut self, p: &Planned) {
+    /// The cut of `p` at the place `shift` from its own one.
+    fn cut(&mut self, p: &Planned, shift: [f64; 3]) {
         self.turned |= p.lathe.is_some();
         if p.lathe.is_some() || p.electrode.is_some() || p.rotary.is_some() || first_posed(&p.moves).is_some() {
             return;
         }
-        let ops = [SimOp { moves: &p.moves, radius: p.radius, ball: p.ball, cone: p.cone, corner: p.corner }];
+        let moved = (shift != [0.0; 3]).then(|| translate(&Toolpath { moves: p.moves.clone(), ..Default::default() }, shift));
+        let moves = match &moved {
+            None => &p.moves,
+            Some(Ok(path)) => &path.moves,
+            // What cannot be placed leaves its material.
+            Some(Err(_)) => return,
+        };
+        let ops = [SimOp { moves, radius: p.radius, ball: p.ball, cone: p.cone, corner: p.corner }];
         if let Ok(held) = &mut self.held
             && let Err(why) = if p.drill { held.simulate_drill(&ops) } else { held.simulate(&ops) }
         {
@@ -268,22 +281,22 @@ fn walk(world: &World, before: &[(String, Entity)], setup: Option<&str>, start: 
     let names = crate::setup::names(world);
     let index = |name: Option<&str>| names.iter().position(|n| Some(n.as_str()) == name);
     let Some(last) = index(setup) else { return Ok(None) };
-    // Their moves are at copy 1, where the program does not cut (#9101).
-    let off = crate::pattern_folder::off_their_place(world, None);
     let mut cuts = Vec::new();
-    for op in before {
-        let at = index(crate::program_entry::effective_setup(world, &op.1).as_deref()).ok_or("an operation has no setup")?;
-        if at < start || off.contains(&op.0) {
+    for (name, e, shifts) in placed_sections(world, before) {
+        let at = index(crate::program_entry::effective_setup(world, &e).as_deref()).ok_or("an operation has no setup")?;
+        if at < start {
             continue;
         }
         // An operation with no plan leaves its material.
-        cuts.push((at, plan_ops(world, std::slice::from_ref(op)).unwrap_or_default()));
+        cuts.push((at, plan_ops(world, &[(name, e)]).unwrap_or_default(), shifts));
     }
-    let radius = cuts.iter().flat_map(|(_, planned)| planned).map(|p| p.radius).fold(f64::INFINITY, f64::min);
+    let radius = cuts.iter().flat_map(|(_, planned, _)| planned).map(|p| p.radius).fold(f64::INFINITY, f64::min);
     let mut way = Way::new(world, &names, radius, start);
-    for (at, planned) in &cuts {
+    for (at, planned, shifts) in &cuts {
         way.go(*at, last);
-        planned.iter().for_each(|p| way.cut(p));
+        for shift in shifts {
+            planned.iter().for_each(|p| way.cut(p, *shift));
+        }
     }
     way.go(last, last);
     if way.turned || !way.clipped {

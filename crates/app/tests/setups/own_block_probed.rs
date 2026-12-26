@@ -20,11 +20,11 @@ use camcraft_app::stock::StockShape;
 use camcraft_app::tools::ToolKind;
 use flecs_ecs::prelude::World;
 
-const FULL: StockShape = StockShape::Box { dx: 60.0, dy: 60.0, dz: 60.0 };
+pub(super) const FULL: StockShape = StockShape::Box { dx: 60.0, dy: 60.0, dz: 60.0 };
 
 /// One setup: its stock (`None`: what the setup before it leaves), the turn of
 /// the part, whether the program probes its work offset, and its operations.
-struct Hold {
+pub(super) struct Hold {
     stock: Option<StockShape>,
     /// Its own stock where it does not use it.
     unused: Option<StockShape>,
@@ -34,20 +34,25 @@ struct Hold {
     faces: Vec<(&'static str, OpParams)>,
 }
 
-fn hold(stock: StockShape, probed: bool, faces: Vec<(&'static str, OpParams)>) -> Hold {
+pub(super) fn hold(stock: StockShape, probed: bool, faces: Vec<(&'static str, OpParams)>) -> Hold {
     Hold { stock: Some(stock), unused: None, turn: 0.0, probed, machine: None, faces }
 }
 
+/// A setup that takes what the one before it leaves.
+pub(super) fn carried(faces: Vec<(&'static str, OpParams)>) -> Hold {
+    Hold { stock: None, unused: None, turn: 0.0, probed: false, machine: None, faces }
+}
+
 /// The Face of the issue: it is entered at Z75, and its rapids go to Z17.
-fn low() -> Vec<(&'static str, OpParams)> {
+pub(super) fn low() -> Vec<(&'static str, OpParams)> {
     vec![("Face2", face(60.0, 14.0, None))]
 }
 
-fn top_face(name: &'static str, cut_z: f64) -> Vec<(&'static str, OpParams)> {
+pub(super) fn top_face(name: &'static str, cut_z: f64) -> Vec<(&'static str, OpParams)> {
     vec![(name, face(25.0, cut_z, None))]
 }
 
-fn job(holds: Vec<Hold>) -> World {
+pub(super) fn job(holds: Vec<Hold>) -> World {
     let (world, mut h) = (new_world(), History::default());
     // The part is under each cut; as the stock of a setup it is as high as `OWN`.
     let as_stock = holds.iter().any(|h| matches!(h.stock, Some(StockShape::FromModel { .. })));
@@ -95,14 +100,14 @@ fn job(holds: Vec<Hold>) -> World {
 
 /// Face2 is held for a rapid at Z17 into stock that stands to `top`.
 #[track_caller]
-fn held_at(world: &World, top: &str) {
+pub(super) fn held_at(world: &World, top: &str) {
     let held = held(world);
     let stands = format!("rapids at Z17 into stock that the setup before leaves standing to {top} beside");
     assert!(held.len() == 1 && held[0].contains("Face2") && held[0].contains(&stands), "{held:?}");
 }
 
 #[track_caller]
-fn posts(world: &World) {
+pub(super) fn posts(world: &World) {
     assert!(held(world).is_empty(), "{:?}", held(world));
     post(world).expect("no stock stands beside the block");
 }
@@ -165,20 +170,35 @@ fn a_larger_block_after_the_probed_one_stands() {
     assert!(held[1].contains("Face2") && held[1].contains("standing to Z38"), "{held:?}");
 }
 
+/// Each stock can refuse by itself: only the last one here, then only the first one.
+/// The other one stands too, and does not touch the tool.
+#[test]
+fn each_stock_refuses_where_the_other_one_does_not() {
+    // The probed block ends at X22. The slot is at X23 to X27.
+    let narrow = StockShape::Box { dx: 44.0, dy: 44.0, dz: 60.0 };
+    let world = job(vec![hold(narrow, true, Vec::new()), hold(FULL, false, top_face("Face1", 58.0)), hold(OWN, false, vec![("Long", high(25.0))])]);
+    let held = held(&world);
+    assert!(held.len() == 1 && held[0].contains("Long") && held[0].contains("standing to Z58"), "{held:?}");
+    // The simulation starts at the slot in Setup2. Beside the own block it has 2 mm of Z15.
+    let flat = StockShape::Box { dx: 44.0, dy: 44.0, dz: 15.0 };
+    held_at(&job(vec![hold(FULL, true, Vec::new()), hold(flat, false, vec![("Small", high(0.0))]), hold(OWN, false, low())]), "Z60");
+}
+
 /// A cut in a pattern folder with copy 1 off is made at copy 2 only. The simulation
-/// does not count it, so the probed block stands uncut in the check.
+/// does not count it. The probed block is uncut at X-25, and Z58 at X25, where copy 2 is.
 #[test]
 fn a_cut_at_another_copy_only_does_not_hide_the_probed_block() {
-    for (off, top) in [(Some(1), "Z60"), (None, "Z58")] {
-        let world = job(vec![hold(FULL, true, top_face("Face1", 58.0)), hold(OWN, false, low())]);
+    for (x, off, top) in [(-25.0, Some(1), "Z60"), (25.0, Some(1), "Z58"), (-25.0, None, "Z58")] {
+        let world = job(vec![hold(FULL, true, top_face("Face1", 58.0)), hold(OWN, false, vec![("Long", high(x))])]);
         let mut h = History::default();
-        let kind = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 8.0 };
+        let kind = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 40.0 };
         h.execute(&world, CreatePatternFolder::new(&world, &kind, PatternOrder::ByTool, &["Face1".to_owned()]).expect("folder"));
         if let Some(n) = off {
             h.execute(&world, SetPatternInstanceEnabled::new(&world, "Pattern1", n, false).expect("copy off"));
         }
         h.execute(&world, RegenerateProgram::new(&world));
-        held_at(&world, top);
+        let held = held(&world);
+        assert!(held.len() == 1 && held[0].contains("Long") && held[0].contains(&format!("standing to {top} ")), "{x} {off:?}: {held:?}");
     }
 }
 

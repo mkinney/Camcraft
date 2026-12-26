@@ -22,9 +22,12 @@ review of the first head found this.
 **The same for an undercut tool.** It takes no column down, so a setup with only such a
 cut is read as uncut too: more stock, never less.
 
-**A cut at another copy only.** The simulation does not count a member of a pattern folder
-with copy 1 off (#9101). This rule does not count it either: it neither ends the search for
-probed blocks nor cuts the block in the walk. More stock, never less.
+**A cut at another copy only (#9249).** The simulation does not count a member of a
+pattern folder with copy 1 off (#9101). So such a member does not end the search for
+uncut blocks. The walk cuts each member at the places that the post writes
+(`placed_sections`): at each copy that is on, and not at copy 1 when that is off. The
+block stands at copy 1, and the stock that copy 2 took away is gone. The version before
+left the cut out, and refused jobs that are clear.
 
 **A model as the own block, inside a probed block, is held.** #8911 says that the model
 is what stands when nothing cuts the block before it. Here the program touches that block,
@@ -32,6 +35,9 @@ so it is there. #9175 still does not hold this case when the program does not en
 setup of the block.
 
 **Not covered.**
+- The stock of the simulation itself. Where it counts a cut, it still leaves out the cuts
+  of the other copies, so a clear job can be held, as before. The height of a setup probe
+  reads that stock too (`rest::standing_stock`), and does not change here.
 - A setup before with a block and no operation. The program does not show that the block
   is there. #9210 has that decision.
 - A larger block that is only probed after the first cut of the program. The walk starts
