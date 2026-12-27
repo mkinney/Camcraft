@@ -256,6 +256,7 @@ pub use field_lathe::{LatheAxis, MERIDIAN_TOL};
 pub use lathe_plan::LathePlan;
 pub use rotary_slice::{rotary_pose_tol, simulate_rotary_slice};
 pub use field_rotary::{rotary_chords, rotary_chords_law, ChordLaw, RotaryChordStats, MAX_SUBCHORDS, ROTARY_COLUMN_REFUSAL};
+pub(crate) use gouge::dist_pt_tri;
 pub use gouge::dist_seg_tri;
 pub use kernel::{cells_across, measure, part_surface, StockError, StockReport};
 pub use preview::{preview, Preview, PreviewCamera};
