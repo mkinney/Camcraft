@@ -65,6 +65,9 @@ mod low_hop_carried_9001;
 // #9336: a low rapid into a round that an earlier setup cut, at its rim.
 #[path = "drill_prior/carried_round_9336.rs"]
 mod carried_round_9336;
+// #9373: a low rapid through a rib of a carried model that no grid column shows.
+#[path = "drill_prior/carried_rib_9373.rs"]
+mod carried_rib_9373;
 // #7436: a drill on a stock-only setup reads the stock through an earlier Face.
 #[path = "drill_prior/r_plane_stock_source.rs"]
 mod r_plane_stock_source;
