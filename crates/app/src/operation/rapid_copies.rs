@@ -7,7 +7,7 @@
 //!
 //! - A rapid straight up starts where the move before it ended, and a feed is not read (#3013).
 //! - The traverse from one copy to the next is at the clearance plane. The first-traverse law holds a plane under the stock top.
-//! - A place where only an operation of another folder cuts, ahead or later in the setup, shows a block too (#9280, #9299). So a path
+//! - A place where only an operation of another folder cuts, ahead or later in the program, shows a block too (#9280, #9299, #9356). So a path
 //!   in no folder is read here when there is such a place: it has one copy, at its own place.
 //! - A copy more never ends a finding: the blocks, the grid and the cuts of one copy do not depend on which others are on.
 //!

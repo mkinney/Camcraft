@@ -166,7 +166,7 @@ pub(super) fn turned(turns: &[CarryTurn], v: V) -> V {
 }
 
 /// The direction that the turns take to `v`: they are rigid.
-fn back(turns: &[CarryTurn], v: V) -> V {
+pub(super) fn back(turns: &[CarryTurn], v: V) -> V {
     [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].map(|e| turned(turns, e).iter().zip(v).map(|(a, b)| a * b).sum())
 }
 
@@ -259,8 +259,8 @@ pub(super) fn turns_after(chain: &Chain) -> Vec<Vec<CarryTurn>> {
     (0..chain.segments.len()).map(|i| chain.segments[i + 1..].iter().filter_map(|s| s.turn).collect()).collect()
 }
 
-/// The places of the program so far, of this folder and of the others, and the ones that only a `later` operation of the setup shows
-/// (#9299), that do not surely stand on the part of the first place: each one shows a block (#9270). In the first setup no part is
+/// The places of the program so far, of this folder and of the others, and the ones that only a `later` operation shows
+/// (#9299, #9356), that do not surely stand on the part of the first place: each one shows a block (#9270). In the first setup no part is
 /// narrower than the uncut block.
 fn blocks_of_others(world: &World, p: &Placing, (chain, later): (&Chain, &[V]), turns: &[Vec<CarryTurn>], block: [f64; 4], part: &OnePart) -> Vec<V> {
     let ahead = cut_ahead(p, chain, turns, |a| shows(world, a));
