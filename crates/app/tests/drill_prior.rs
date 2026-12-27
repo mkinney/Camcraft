@@ -59,6 +59,9 @@ mod old_copy_between_9226;
 // #9001: a low hop beside a carried stock that does not fill its bounds.
 #[path = "drill_prior/low_hop_carried_9001.rs"]
 mod low_hop_carried_9001;
+// #9336: a low rapid into a round that an earlier setup cut, at its rim.
+#[path = "drill_prior/carried_round_9336.rs"]
+mod carried_round_9336;
 // #7436: a drill on a stock-only setup reads the stock through an earlier Face.
 #[path = "drill_prior/r_plane_stock_source.rs"]
 mod r_plane_stock_source;
