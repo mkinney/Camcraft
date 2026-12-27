@@ -13,7 +13,7 @@
 - In a turned setup, or for a tilted tool, a copy can stand higher along the tool than the first block. So the law reads each rapid under the highest of these blocks. The stamp has the places at each height of the tool. It asked first if the tool rides under the first block: a copy of the slot that was switched on left the old path fresh, and it posted. A [pre-read](https://github.com/NeoTech/Camcraft/pull/9311#issuecomment-8102498279) found it.
 - An operation in no folder that is read beside such a block has the program ahead in its stamp, from the one writer of #9281 (`rest::one_part::write_ahead`).
 - An operation of an earlier setup shows a block at its copies too, also when it cuts air there. A test of #9281 had a trim with a copy 60 mm in front of the block, and a hop at that place that posted. It is held now. The test pins that, and its pitch is 100 mm, where the block is clear of the hop.
-- When the program ahead cannot be read, or when it has more than 1024 such places, each low rapid that goes past the first block is refused. The height of the places counts then too: the first form dropped a list that was too long with its heights, so a tilted path beside 1200 higher blocks had no low rapid and posted.
+- When the program ahead cannot be read, or when more than 1280 blocks can stand (the first one, the copies of the operation and such places, #9299), each low rapid that goes past the first block is refused. The height of the places counts then too: the first form dropped a list that was too long with its heights, so a tilted path beside 1200 higher blocks had no low rapid and posted.
 
 **Why:** the Prime Directive. The drill went at rapid into a second block, 18 mm under its top, and the program posted.
 
@@ -25,7 +25,7 @@
 
 **Limits:**
 
-- A block that only an operation later in the program shows is not known.
+- A block that only an operation later in the program shows was not known. #9299 repairs this for a later operation of the same setup.
 - What an earlier setup cut in the second block counts as standing.
 - Where two such places are too near for two blocks, a clear hop can be refused.
 - For a stock of unknown shape each such place has a block of its own, so a clear hop can be refused.
