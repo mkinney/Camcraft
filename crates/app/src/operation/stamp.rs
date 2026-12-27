@@ -293,6 +293,7 @@ fn stamp_full(
     super::stamp_9163::write(params, &mut h); // #9163: a Contour's second helix over the floor of the first
     super::stamp_9213::write(params, &mut h); // #9213: that helix from a start off the lattice
     super::stamp_9231::write(params, &mut h); // #9231: a Circular vault's helix about a center off the lattice
+    super::stamp_9269::write(params, &mut h); // #9269: a Circular vault's helix over a high floor
     super::stamp_9237::write(params, &mut h); // #9237: an Auto vault steps the core the outer ring left
     super::stamp_9122::write(params, &mut h); // #9122: a Thread with no turn below its top
     super::stamp_9142::write(params, &mut h); // #9142: the default run past the exit of a Thread with more than 4 starts

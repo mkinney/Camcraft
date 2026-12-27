@@ -317,7 +317,7 @@ pub(super) fn judge(
         match read.as_ref().map(|s| past_the_first(path, cx, &struck, (s, first), raw.carried.cuts.as_ref())) {
             Some(Ok(None)) => {}
             Some(Ok(Some(grid))) => {
-                let standing = StandingStock { solid: None, outline: None, prior: Some(&Columns::of_grid(&grid)) };
+                let standing = StandingStock { solid: None, outline: None, facets: None, prior: Some(&Columns::of_grid(&grid)) };
                 verify::rapid_stack_hits(path, cx, bodies, &struck, &standing, warns);
             }
             // What cannot be read clears no rapid.
@@ -342,11 +342,12 @@ pub(super) fn judge(
     let dex = prior.and_then(|p| if p.sure().is_some() { p.sure() } else { p.setup_sure().filter(holds_the_top) });
     let columns = dex.map(Columns::of_grid);
     // The projected outline: a Stock source has none in its context, and
-    // its region is the operation's own, not the block's.
+    // its region is the operation's own, not the block's. It is joined from
+    // slices, so the facets are read beside it (#9350).
     let outline = match (&columns, stock) {
         (None, Some(s)) => slice::project(s, FOOTPRINT_SAMPLES).ok().filter(|r| !r.is_empty()),
         _ => None,
     };
-    let standing = StandingStock { solid, outline: outline.as_ref(), prior: columns.as_ref() };
+    let standing = StandingStock { solid, outline: outline.as_ref(), facets: stock, prior: columns.as_ref() };
     verify::rapid_stack_hits(path, cx, bodies, &suspects, &standing, warns);
 }

@@ -296,7 +296,7 @@ pub(super) fn judge(path: &Toolpath, cx: &VerifyContext, bodies: &[std::ops::Ran
         }) {
             Ok(None) => {}
             Ok(Some(grid)) => {
-                let standing = StandingStock { solid: None, outline: None, prior: Some(&Columns::of_grid(&grid)) };
+                let standing = StandingStock { solid: None, outline: None, facets: None, prior: Some(&Columns::of_grid(&grid)) };
                 verify::rapid_hits(path, &exact, bodies, (&struck, Reads::Whole), &standing, warns);
             }
             Err(_) => return unread(path, cx, &low, warns),

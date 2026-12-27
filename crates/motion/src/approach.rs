@@ -283,6 +283,11 @@ pub const CONTOUR_DIVE_REFUSAL: &str = "entry refused: the stand-in axial dive h
 /// is not centre-cutting, so it may not go down in steps.
 pub const DEEP_PLUNGE_REFUSAL: &str = "entry refused: a straight plunge would take more than one stepdown of standing stock";
 
+/// #9269: a vault helix over a steeper turn or a standing core needs more turns
+/// of one stepdown than one helix may take. The steep helix would cut deep.
+pub const HELIX_TURNS_REFUSAL: &str =
+    "entry refused: the helix needs too many turns; use a larger stepdown, a smaller plunge height or another entry";
+
 /// The refusal a ladder raises for an unsafe entry or return.
 #[must_use]
 pub fn refusal(path: &crate::cl::Toolpath) -> Option<String> {
@@ -299,6 +304,7 @@ pub fn refusal(path: &crate::cl::Toolpath) -> Option<String> {
                 KEEP_DOWN_DIVE_REFUSAL,
                 CONTOUR_DIVE_REFUSAL,
                 DEEP_PLUNGE_REFUSAL,
+                HELIX_TURNS_REFUSAL,
                 crate::feed_start::FEED_START_REFUSAL,
             ]
             .iter()

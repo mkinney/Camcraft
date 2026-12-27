@@ -113,6 +113,10 @@ pub(in crate::operation) fn write(
         // #9049 changed the text: a verdict of the law before it can miss a
         // contact at the corner of a cell.
         h.write(b"rapid-stack-standing-stock-9049");
+        // #9350: a verdict before it can miss metal between two slices.
+        if !skip_shadow() && !super::prism_stock::along_the_tool(world, setup, params) {
+            h.write(b"rapid-stack-each-facet-9350");
+        }
         // #9212: the stock is read as each copy of a pattern folder has it.
         if copies {
             places.iter().flatten().for_each(|v| h.write_u64(v.to_bits()));
@@ -124,6 +128,8 @@ pub(in crate::operation) fn write(
 thread_local! {
     /// Test seam: digest as a document saved before the salt did.
     static SKIP_RAPID_STACK_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The same for the word of #9350 alone.
+    static SKIP_SHADOW_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 #[cfg(test)]
@@ -133,6 +139,16 @@ fn skip_salt() -> bool {
 
 #[cfg(not(test))]
 const fn skip_salt() -> bool {
+    false
+}
+
+#[cfg(test)]
+fn skip_shadow() -> bool {
+    SKIP_SHADOW_SALT.with(std::cell::Cell::get)
+}
+
+#[cfg(not(test))]
+const fn skip_shadow() -> bool {
     false
 }
 
@@ -316,6 +332,39 @@ mod tests {
             copies
         };
         assert!(wrote("In") && !wrote("Out") && !wrote("no such operation"));
+    }
+
+    /// #9350: a path on a stock that leans to the tool reads Stale one time. An
+    /// upright box or round keeps its stamp, and so does a path over the top.
+    #[test]
+    fn a_stock_that_leans_to_the_tool_reads_stale_once_more() {
+        let moved = |w: &World, p: &OpParams| {
+            let stamp = |before: bool| {
+                SKIP_SHADOW_SALT.with(|c| c.set(before));
+                let s = current_stamp(w, "EM8", &SrcRef::Stock, p, "Op", None).expect("digest");
+                SKIP_SHADOW_SALT.with(|c| c.set(false));
+                s
+            };
+            stamp(true) != stamp(false)
+        };
+        let with = |shape: StockShape, about_x: f64| {
+            let w = world(19.0);
+            let (s, c) = (about_x.to_radians() * 0.5).sin_cos();
+            let at = Location { rot: [s, 0.0, 0.0, c], ..Location::default() };
+            History::default().execute(&w, SetStock::new(&w, shape, at).expect("stock"));
+            w
+        };
+        let (cube, round) = (StockShape::Box { dx: 80.0, dy: 60.0, dz: 60.0 }, StockShape::Cylinder { diameter: 60.0, height: 60.0 });
+        let lean = |a_deg: f64| Some(Tilt { basis_version: 1, a_deg, b_deg: 0.0, origin: [0.0; 3] });
+        let low = |tilt| face(-10.0, tilt);
+        assert!(moved(&with(cube.clone(), 45.0), &low(None)), "a block on its edge: stale");
+        assert!(moved(&with(cube.clone(), 10.0), &low(None)), "a block that leans: stale");
+        assert!(moved(&with(round.clone(), 90.0), &low(None)), "a round that lies: stale");
+        assert!(moved(&with(cube.clone(), 0.0), &low(lean(45.0))), "an upright block in a leaning plane: stale");
+        assert!(!moved(&with(cube.clone(), 0.0), &low(None)), "an upright block: kept");
+        assert!(!moved(&with(cube.clone(), 0.0), &low(lean(90.0))), "seen square from its side: kept");
+        assert!(!moved(&with(round, 0.0), &low(None)), "an upright round: kept");
+        assert!(!moved(&with(cube, 45.0), &face(60.0, None)), "over the top: kept");
     }
 
     /// A side plane reads the block's own height along the tool: 50 mm of
