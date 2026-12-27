@@ -4855,6 +4855,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 stock: stock_region.as_ref(),
                 stock_outline: outline.as_ref(),
                 analytic_stock, // #9289
+                round_bar: super::stock_top_law::round_bar(analytic_stock, super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets)), // #9335
                 // Only the mesh-driven kinds' laws are depth-dependent;
                 // every other op verifies against its static region,
                 // untouched.
@@ -5012,7 +5013,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 || verify_prior.get().map(crate::stock_sim::Columns::of_grid),
                 Z_TOL,
             );
-            let round_solid = super::stock_top_law::round_solid(&ctx, judged_stock); // #9289
+            let round_solid = super::stock_top_law::round_solid(&ctx, super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets)); // #9289, #9335
             let stock_solids = super::stock_top_law::stock_solids(judged_stock, round_solid.as_deref());
             // #1091, #5448: a dive or a band law (c4) held under the stock's highest point, re-read under the tool and the band.
             super::stock_top_law::acquit_both(&path, &ctx, &material, if stock_fidelity_known { &stock_solids } else { &[] }, super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets).filter(|_| stock_fidelity_known), &mut warns);
@@ -5025,7 +5026,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let missed_zone = thin_missed.as_ref().map(|region| verify::MissedZone { region, disc: ctx.tool.radius - ctx.tightened(ctx.gouge_tol) });
             // The program ahead cut too (#96 review): a convicted dive, feed plunge and steep entry (#5447) are re-read on the
             // sure prior grid (#6260). The verifier re-reads law (c)'s own reach warnings before joining the laws above.
-            super::prior_reread::acquit_dives(&path, &mut verify_prior, geom.radius, verify::RoundStock::of(&ctx), missed_zone, &mut warns);
+            super::prior_reread::acquit_dives(&path, &mut verify_prior, geom.radius, (verify::RoundStock::of(&ctx), ctx.round_bar), missed_zone, &mut warns);
             // #7469: a feed plunge that goes entirely down a hole a drill
             // ahead proved open for this tool cuts only air the program
             // proved; the law (d4) conviction for it stands down - but
@@ -5045,7 +5046,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // #2121: a traverse AT the clearance plane is judged too; one
             // the program ahead cleared the stock under is re-read, and
             // one that stands is named (the plane is inside the stock).
-            let reread = super::clearance_stock::Reread { stock: &stock_solids, part: &material.facets, fidelity_known: stock_fidelity_known, tool: &geom, cutter, clearance: hl.clearance, excess: material.excess, under_plane: super::clearance_stock::reread_under_plane(&params) };
+            let reread = super::clearance_stock::Reread { stock: &super::stock_top_law::clearance_solids(judged_stock, round_solid.as_deref()), part: &material.facets, fidelity_known: stock_fidelity_known, tool: &geom, cutter, clearance: hl.clearance, excess: material.excess, under_plane: super::clearance_stock::reread_under_plane(&params) };
             super::clearance_stock::acquit(&path, mode, &reread, Some(&mut verify_prior), &mut warns);
             let clearance_note = super::clearance_stock::note(&path, hl.clearance, stock_top_z, false, &warns);
             // #9001: the shank and the holder over a cutter that is in air.
@@ -5393,6 +5394,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 stock: stock_region_local.as_ref(),
                 stock_outline: outline.as_ref(),
                 analytic_stock, // #9289
+                round_bar: super::stock_top_law::round_bar(analytic_stock, super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets).map(|t| f.local_facets(t)).as_deref()), // #9335
                 // The local facets: the path is local here, and
                 // the depth law reads the part in the same frame.
                 model: (depth_law == DepthLaw::Section).then_some(&m_gen.facets[..]),
@@ -5438,14 +5440,14 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 open_centerline: false,
                 cap_solids: &super::stock_top_law::cap_solids(cap_stock.as_deref(), &m_gen.facets), // #4816, #5645: the solids under the corner cap
             };
-            let round_solid = super::stock_top_law::round_solid(&ctx_plane, stock_local.as_deref()); // #9289
+            let round_solid = super::stock_top_law::round_solid(&ctx_plane, super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets).map(|t| f.local_facets(t)).as_deref()); // #9289, #9335
             let stock_solids = super::stock_top_law::stock_solids(stock_local.as_deref(), round_solid.as_deref());
             let mut warns = verify::verify_bodies(&path, &ctx_plane, &m_gen.bodies);
             // #1091, #5448: the dive and law (c4)'s band, re-read in the plane's frame, the band on the turned stock itself.
             super::stock_top_law::acquit_both(&path, &ctx_plane, m_gen, if stock_fidelity_known { &stock_solids } else { &[] }, super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets).map(|t| f.local_facets(t)).as_deref().filter(|_| stock_fidelity_known), &mut warns);
             // #2121: a traverse at the plane's clearance, re-read under the
             // tool in the plane's frame; one that stands is named.
-            let reread = super::clearance_stock::Reread { stock: &stock_solids, part: &m_gen.facets, fidelity_known: stock_fidelity_known, tool: &geom, cutter, clearance: hl.clearance, excess: m_gen.excess, under_plane: false };
+            let reread = super::clearance_stock::Reread { stock: &super::stock_top_law::clearance_solids(stock_local.as_deref(), round_solid.as_deref()), part: &m_gen.facets, fidelity_known: stock_fidelity_known, tool: &geom, cutter, clearance: hl.clearance, excess: m_gen.excess, under_plane: false };
             super::clearance_stock::acquit(&path, mode, &reread, None, &mut warns);
             let clearance_note = super::clearance_stock::note(&path, hl.clearance, st_local, true, &warns);
             // #9001: the same in the plane's frame, on the raw stock.

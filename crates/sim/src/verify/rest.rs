@@ -306,6 +306,12 @@ impl<'c, 'a> Rest<'c, 'a> {
     /// are monotone in z, so the island test is a point-in-region on a
     /// cached slice, run only for chords that are already within reach.
     pub(super) fn surface_before(&self, q: Point2, upto: usize) -> f64 {
+        self.surface_under(q, upto, self.cx.stock_top_z)
+    }
+
+    /// [`Self::surface_before`] with `top` as the height of the uncut stock over
+    /// q, where a law knows it better than the one top of the context (#9335).
+    pub(super) fn surface_under(&self, q: Point2, upto: usize, top: f64) -> f64 {
         let lo = self.island_threshold(q);
         // The upward test keeps the island clause: above the threshold
         // it never fires (that is the threshold's meaning), so this is
@@ -315,7 +321,7 @@ impl<'c, 'a> Rest<'c, 'a> {
             .near(q, lo)
             .find(|c| c.3 < upto && self.clears(c, q))
             .map_or(f64::INFINITY, |c| c.2);
-        cleared.min(self.cx.stock_top_z)
+        cleared.min(top)
     }
 
     /// `before` (q's surface after the completed moves, [`Steps::before`]
