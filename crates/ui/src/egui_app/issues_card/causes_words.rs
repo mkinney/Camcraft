@@ -8,7 +8,7 @@ use std::borrow::Cow;
 
 use camcraft_app::model;
 use camcraft_app::units::{self, Unit};
-use camcraft_app::verify::{EnvelopeOver, FallbackCause, FixturePart, Warning};
+use camcraft_app::verify::{self, EnvelopeOver, FallbackCause, FixturePart, Warning};
 use camcraft_app::world::{Entity, World};
 
 use super::{CLEARANCE_FIELD, STEPDOWN_FIELD, TOOL_FIELD};
@@ -252,10 +252,13 @@ pub(super) fn said(w: &Warning, tool: &Named, depth: Option<f64>, u: Unit, more:
         Warning::FirstTraverseLow { fixture, height_mm, top_mm, tilted, .. } => {
             let what = if *fixture { "fixture" } else { "stock" };
             let along = if *tilted { " (along the tool axis)" } else { "" };
+            // #9272: on the top, the same height again is no remedy.
+            let on = verify::is_on_top(*height_mm, *top_mm);
+            let (place, clear) = if on { ("on", *top_mm + verify::STEP_OVER_TOP) } else { ("under", *top_mm) };
             say(
                 if *fixture { "first fixture" } else { "first stock" },
-                format!("the first rapid comes in at {}, under the {what} top at {}{along}", length(*height_mm, u), length(*top_mm, u)),
-                format!("raise the clearance height to {} or over", at_least(*top_mm, u)),
+                format!("the first rapid comes in at {}, {place} the {what} top at {}{along}", length(*height_mm, u), length(*top_mm, u)),
+                format!("raise the clearance height to {} or over", at_least(clear, u)),
                 CLEARANCE,
             )
         }

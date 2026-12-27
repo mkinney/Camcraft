@@ -183,7 +183,10 @@ const TABLE_A: &str = r#"{
 /// A 60 it is only at 58 cos 60 + 30 sin 60 = 55.0. The own block turns to 25.
 #[test]
 fn a_table_that_turns_the_work_reads_the_standing_stock_at_each_angle() {
-    for (clearance, held) in [(60.0, true), (67.0, false)] {
+    // #9272: then on the corner that the first row reads, and a step over it.
+    let mut corner = 0.0;
+    for (over, held) in [(60.0, true), (67.0, false), (0.0, true), (0.01, false)] {
+        let clearance = if over < 1.0 { corner + over } else { over };
         let (world, mut h) = ISSUE.setups();
         let machine = camcraft_app::machine::parse_mch(TABLE_A).expect("the machine");
         h.execute(&world, LoadMachine::new(&world, "test-9164.mch".into(), Some(machine)).expect("load"));
@@ -192,6 +195,7 @@ fn a_table_that_turns_the_work_reads_the_standing_stock_at_each_angle() {
         let tops = low_tops(&world, "Face2");
         assert_eq!(!tops.is_empty(), held, "clearance {clearance}: {tops:?}");
         assert!(tops.iter().all(|t| (65.2..66.5).contains(t)), "clearance {clearance}: {tops:?}");
+        corner = tops.first().copied().unwrap_or(corner);
     }
 }
 
