@@ -209,14 +209,14 @@ fn push_helix(b: &mut PathBuilder, lvl: &LevelCtx, a: &Ask, h: &Hel) -> Option<P
         };
         return fallback(b, lvl, a, why, true);
     };
-    traverse(b, lvl, chosen.start);
+    let hopped = traverse(b, lvl, chosen.start);
     if chosen.r < p.helix_radius {
         b.note_once(&format!(
             "entry: the helix fits only under its radius - flown at {:.3} mm, within the minimum radius",
             chosen.r
         ));
     }
-    rapid_to_descent(b, lvl, chosen.start, z_start, add_margin);
+    rapid_to_descent(b, lvl, chosen.start, z_start, add_margin, hopped);
     helix_about(b, chosen.start, chosen.center, z_start, z_hel, turns, ap.descent_feed(p.feed), !ap.helix_cw);
     if chosen.start.x == a.entry.x && chosen.start.y == a.entry.y {
         return None;

@@ -229,3 +229,48 @@ fn a_lead_or_a_lag_keeps_the_entries_and_the_lead_out() {
         }
     }
 }
+
+#[test]
+fn keep_down_arc_keeps_rapid_margin_over_cut_radius() {
+    use camcraft_motion::links::Link;
+
+    for strategy in [PocketStrategy::OffsetRings, PocketStrategy::Adaptive] {
+        let mut p = params(28.0, 0.0);
+        p.strategy = strategy;
+        p.entry = Entry3D::Helix;
+        p.links.level = Link::KeepDown;
+        p.links.transition = Some(Entry3D::Arc);
+        let got = rotary_offset_in(&lathe_bar(16), Some(&stock_bar(4.0)), &p, &control(0.0, 0.0, None))
+            .unwrap_or_else(|e| panic!("{strategy:?}: {e}"));
+        let mut held = None;
+        let mut min_rho = f64::INFINITY;
+        let mut max_rapid = 0.0_f64;
+        for m in &got.moves {
+            let a = m.axis.or(held);
+            held = a;
+            let (r, _, _) = centre(m.to, a);
+            if m.kind == MoveKind::Rapid {
+                max_rapid = max_rapid.max(r);
+            } else {
+                min_rho = min_rho.min(r);
+            }
+        }
+        held = None;
+        let mut cut_min_rho = f64::INFINITY;
+        for m in &got.moves {
+            let a = m.axis.or(held);
+            held = a;
+            let (r0, _, _) = centre(m.from, a);
+            let (r1, _, _) = centre(m.to, a);
+            if m.kind == MoveKind::Rapid && r1 < r0 - 1e-6 && cut_min_rho.is_finite() {
+                let min_rapid = (cut_min_rho + p.links.approach.plunge_height).min(max_rapid);
+                assert!(
+                    r1 >= min_rapid - 1e-4,
+                    "{strategy:?}: rotary_offset inward rapid from R{r0:.3} to R{r1:.3} below margin {min_rapid:.3} over floor {cut_min_rho:.3}"
+                );
+            } else if m.kind != MoveKind::Rapid {
+                cut_min_rho = cut_min_rho.min(r1);
+            }
+        }
+    }
+}
