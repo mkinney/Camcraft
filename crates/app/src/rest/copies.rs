@@ -72,18 +72,28 @@ pub(super) struct Placing {
 impl Placing {
     /// None for an operation that is cut at its own place only, and while the door is closed (`rest::alone`).
     pub(super) fn of(world: &World, name: &str) -> Option<Self> {
-        let mut active: Vec<_> = if super::alone::closed() { return None } else { folders(world).into_iter().filter(|(_, def)| !def.suppressed).collect() };
-        let at = active.iter().position(|(_, def)| def.members.iter().any(|m| m == name))?;
-        let (folder, def) = active.swap_remove(at);
-        let mut own = enabled_offsets(&def);
-        if own.iter().all(|(_, o)| near(*o, [0.0; 3])) {
-            return None;
-        }
+        Some(Self::of_each(world, name)).filter(|p| !p.own.iter().all(|(_, o)| near(*o, [0.0; 3])))
+    }
+
+    /// For each operation; one that is in no folder has one copy, at its own place. While the door is closed there is no folder.
+    pub(super) fn of_each(world: &World, name: &str) -> Self {
+        let mut active = if super::alone::closed() { Vec::new() } else { folders(world) };
+        active.retain(|(_, def)| !def.suppressed);
+        let at = active.iter().position(|(_, def)| def.members.iter().any(|m| m == name));
+        let (folder, mut own, same) = at.map(|at| active.swap_remove(at)).map_or_else(
+            || (String::new(), vec![(1, [0.0; 3])], Vec::new()),
+            |(folder, def)| (folder, enabled_offsets(&def), def.members),
+        );
         let first_off = !own.iter().any(|(_, o)| near(*o, [0.0; 3]));
         if first_off { own.insert(0, (1, [0.0; 3])) }
         let shifts = |def| enabled_offsets(def).into_iter().map(|(_, o)| o).collect::<Vec<_>>();
         let others = active.iter().flat_map(|(_, def)| def.members.iter().map(|m| (m.clone(), shifts(def)))).collect();
-        Some(Self { folder, own, first_off, same: def.members.into_iter().collect(), others })
+        Self { folder, own, first_off, same: same.into_iter().collect(), others }
+    }
+
+    /// No other folder has a member.
+    pub(super) fn no_others(&self) -> bool {
+        self.others.is_empty()
     }
 
     pub(super) fn places(&self, a: &Ahead) -> Vec<V> {

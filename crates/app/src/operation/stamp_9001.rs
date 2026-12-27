@@ -83,6 +83,20 @@ fn write_copies(world: &World, op_name: &str, setup: Option<&str>, places: &[[f6
     copies
 }
 
+/// #9280: the blocks that only another folder ahead shows. An operation in no folder is read beside them too, so it takes the program
+/// ahead into its stamp as a member does (`copies`: [`write_copies`] did it). The law reads no path of a rotary or a lathe kind there.
+fn write_shown(world: &World, op_name: &str, setup: Option<&str>, params: &OpParams, copies: bool, h: &mut std::hash::DefaultHasher) {
+    let others = crate::rest::places_of_others(world, op_name, setup);
+    if skip_salt() || others == Ok(Vec::new()) || matches!(params.kind().info().mode, Mode::Radial | Mode::Rotary | Mode::Revolve) {
+        return;
+    }
+    h.write(b"blocks-of-other-folders-9280");
+    others.iter().flatten().flatten().for_each(|v| h.write_u64(v.to_bits()));
+    if !copies {
+        crate::rest::write_ahead(world, op_name, setup, h);
+    }
+}
+
 /// Write the salt into `h` where [`applies`] holds.
 pub(in crate::operation) fn write(
     world: &World,
@@ -94,6 +108,7 @@ pub(in crate::operation) fn write(
 ) {
     let places = crate::rest::places(world, op_name);
     let copies = write_copies(world, op_name, setup, &places, h);
+    write_shown(world, op_name, setup, params, copies, h);
     if !skip_salt() && applies(world, tool_name, setup, src, params) {
         // #9049 changed the text: a verdict of the law before it can miss a
         // contact at the corner of a cell.
