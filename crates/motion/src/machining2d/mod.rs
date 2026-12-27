@@ -268,6 +268,8 @@ mod thread_lead_tests;
 mod thread_depth_tests;
 #[cfg(test)]
 mod thread_exit_tests;
+#[cfg(test)]
+mod thread_feed_tests;
 
 pub use arcs::{fit_arcs, fit_arcs_sided, Seg, ARC_FIT_TOL};
 pub(crate) use arc_side::area_left;

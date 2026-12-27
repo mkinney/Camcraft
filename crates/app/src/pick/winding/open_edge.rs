@@ -17,6 +17,10 @@
 //!   The two sides can have different diagonals. A needle (a facet with a height
 //!   up to the tolerance) shows no fold.
 //!
+//! - **A facet with the outside on its two sides is a sheet** (#9414, `sheet`).
+//!   Where closed bodies stand against the gap of a sheet with two sides, no
+//!   edge is a fold. Only an edge with more than two facets can hide such a gap.
+//!
 //! Gaps and T-vertices up to the tolerance are closed first ([`healed`]).
 //!
 //! Provenance: the boundary of a closed surface is zero, counted by parity;
@@ -26,7 +30,7 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
-use super::{CACHE_CAP, content_key, healed};
+use super::{CACHE_CAP, content_key, healed, sheet};
 use crate::geometry::{Point3, Triangle};
 
 /// The bits of a corner. `healed` puts the corners of one place on one point.
@@ -62,10 +66,11 @@ pub fn open_at(tris: &[Triangle], tol: f64) -> Option<Point3> {
 /// side of it (a sine, 0.06 degrees).
 const SAME_SIDE: f64 = 1e-3;
 
-/// The uses of an edge: if the count of its facets is odd, with each facet
+/// The uses of an edge: the count of its facets, if that count is odd with each facet
 /// counted and with equal facets counted one time, the side of one facet on it,
 /// and whether a facet is on a different side.
 struct Uses {
+    facets: usize,
     all_odd: bool,
     once_odd: bool,
     side: Option<Point3>,
@@ -87,7 +92,7 @@ fn side_of(p: Point3, q: Point3, far: Point3) -> Option<Point3> {
 
 /// A facet with a height up to `tol` on its longest side. It lies in the plane
 /// of a neighbour and its side is only rounding, so it shows no fold.
-fn is_needle(t: &Triangle, tol: f64) -> bool {
+pub(super) fn is_needle(t: &Triangle, tol: f64) -> bool {
     let len2 = |v: Point3| v.dot(v);
     let area = (t.b - t.a).cross(t.c - t.a);
     let longest = len2(t.b - t.a).max(len2(t.c - t.b)).max(len2(t.a - t.c));
@@ -118,7 +123,8 @@ fn read(tris: &[Triangle], tol: f64) -> Option<Point3> {
         let needle = is_needle(t, tol);
         for (p, q, ends) in [(a, b, (t.a, t.b, t.c)), (b, c, (t.b, t.c, t.a)), (c, a, (t.c, t.a, t.b))] {
             let side = side_of(ends.0, ends.1, ends.2);
-            let e = edges.entry((p.min(q), p.max(q))).or_insert(Uses { all_odd: false, once_odd: false, side, solid: false });
+            let e = edges.entry((p.min(q), p.max(q))).or_insert(Uses { facets: 0, all_odd: false, once_odd: false, side, solid: false });
+            e.facets += 1;
             e.all_odd = !e.all_odd;
             e.once_odd ^= new;
             e.solid |= needle || e.side.zip(side).is_some_and(|(a, b)| !same_side(a, b));
@@ -131,7 +137,11 @@ fn read(tris: &[Triangle], tol: f64) -> Option<Point3> {
         Point3::new(half(0), half(1), half(2))
     };
     let order = |a: &Point3, b: &Point3| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)).then(a.z.total_cmp(&b.z));
-    edges.iter().filter(|(_, e)| !e.solid || (!each_counts && e.once_odd)).map(|(k, _)| mid(k)).min_by(order)
+    let gap = edges.iter().filter(|(_, e)| !e.solid || (!each_counts && e.once_odd)).map(|(k, _)| mid(k)).min_by(order);
+    if gap.is_some() || edges.values().all(|e| e.facets <= 2) {
+        return gap;
+    }
+    sheet::free_on_both_sides(facets, tol)
 }
 
 /// A zero has one key: -0.0 and 0.0 are one place.
