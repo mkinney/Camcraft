@@ -25,13 +25,13 @@ pub(super) const FULL: StockShape = StockShape::Box { dx: 60.0, dy: 60.0, dz: 60
 /// One setup: its stock (`None`: what the setup before it leaves), the turn of
 /// the part, whether the program probes its work offset, and its operations.
 pub(super) struct Hold {
-    stock: Option<StockShape>,
+    pub(super) stock: Option<StockShape>,
     /// Its own stock where it does not use it.
-    unused: Option<StockShape>,
-    turn: f64,
-    probed: bool,
-    machine: Option<&'static str>,
-    faces: Vec<(&'static str, OpParams)>,
+    pub(super) unused: Option<StockShape>,
+    pub(super) turn: f64,
+    pub(super) probed: bool,
+    pub(super) machine: Option<&'static str>,
+    pub(super) faces: Vec<(&'static str, OpParams)>,
 }
 
 pub(super) fn hold(stock: StockShape, probed: bool, faces: Vec<(&'static str, OpParams)>) -> Hold {
@@ -310,7 +310,7 @@ fn a_new_block_ends_the_probed_one() {
 }
 
 /// Setup1 has a block and no operation: the program does not show that the block
-/// is there. That case is not decided here (#9210).
+/// is there. The post is not held, and a note says it (#9357, `empty_setup_block`).
 #[test]
 fn a_block_that_the_program_never_enters_is_not_read() {
     posts(&job(vec![hold(FULL, false, Vec::new()), hold(OWN, false, low())]));
