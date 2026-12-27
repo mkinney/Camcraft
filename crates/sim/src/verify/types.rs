@@ -271,6 +271,11 @@ pub struct VerifyContext<'a> {
     /// is a closed shell. A miss of that reading keeps the hit. Empty
     /// keeps the corner cap, the reading every upright call already had.
     pub cap_solids: &'a [&'a [crate::geometry::Triangle]],
+    /// The stock is a declared box or cylinder, no model (#9289): an outline
+    /// that is a polygon of many sides is then the mesh of a circle, and law
+    /// (d) reads that circle ([`super::RoundStock`]). `false` reads the outline
+    /// alone.
+    pub analytic_stock: bool,
 }
 
 /// The inert tool of [`VerifyContext::default`].
@@ -323,6 +328,7 @@ impl Default for VerifyContext<'_> {
             level_stepdown: None,
             thin_stock: None,
             cap_solids: &[],
+            analytic_stock: false,
         }
     }
 }

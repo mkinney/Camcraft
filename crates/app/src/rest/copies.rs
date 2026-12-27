@@ -16,7 +16,7 @@
 //!   they count as not there. The first place always counts (`rest::alone`).
 //!
 //! The raw stock of a copy is the raw stock of the first one. On one plate
-//! (a shift inside the stock) nothing stands past the edge of the plate.
+//! (a shift inside the stock) nothing stands past the edge of the plate (`rest::plate`).
 //!
 //! Provenance: our own document model of the pattern folders (#3012).
 
@@ -28,9 +28,11 @@ use flecs_ecs::prelude::World;
 use super::ahead::Ahead;
 use super::stock_state::load_moves;
 use super::across::{Chain, Segment, carried_block, chain_of};
+use super::one_part::OnePart;
+use super::plate::{Plate, in_one_block};
 use crate::cl::{Toolpath, transform::translate};
 use crate::geometry::Point3;
-use crate::pattern_folder::{enabled_offsets, folders};
+use crate::pattern_folder::{enabled_offsets, folders, offsets};
 use crate::stock_sim::{self, CarryTurn};
 
 pub(crate) type V = [f64; 3];
@@ -112,9 +114,20 @@ pub(super) fn shifts(world: &World, name: &str) -> Vec<V> {
     Placing::of(world, name).map_or_else(Vec::new, |p| p.own.into_iter().map(|(_, c)| c).filter(|c| !near(*c, [0.0; 3])).collect())
 }
 
+/// Each place of `name` in its folder, also of a copy that is off.
+pub(super) fn all_places(world: &World, name: &str) -> Vec<V> {
+    let own = folders(world).into_iter().find(|(_, def)| !def.suppressed && def.members.iter().any(|m| m == name));
+    own.map_or_else(|| vec![[0.0; 3]], |(_, def)| offsets(&def.kind))
+}
+
 /// The places where the path of `name` is cut: its own one, or the enabled copies of its folder.
 pub(crate) fn places(world: &World, name: &str) -> Vec<V> {
-    Placing::of(world, name).map_or_else(|| vec![[0.0; 3]], |p| p.own.into_iter().skip(usize::from(p.first_off)).map(|(_, c)| c).collect())
+    numbered_places(world, name).into_iter().map(|(_, c)| c).collect()
+}
+
+/// [`places`] with the number of each copy.
+pub(crate) fn numbered_places(world: &World, name: &str) -> Vec<(u32, V)> {
+    Placing::of(world, name).map_or_else(|| vec![(1, [0.0; 3])], |p| p.own.into_iter().skip(usize::from(p.first_off)).collect())
 }
 
 /// The setup that the chain leads to, when it crosses one and declares a block of its own.
@@ -174,28 +187,6 @@ pub(super) fn reach(a: &Ahead, turns: &[CarryTurn]) -> Option<[f64; 4]> {
         out = [out[0].min(q.x), out[1].max(q.x), out[2].min(q.y), out[3].max(q.y)];
     }
     out.iter().all(|v| v.is_finite()).then_some(out)
-}
-
-/// One plate holds the first place and the copy at `at`: nothing stands past its edge.
-#[derive(Clone, Copy)]
-pub(super) struct Plate {
-    pub(super) at: V,
-    /// x0, x1, y0, y1 of the plate.
-    block: [f64; 4],
-    pub(super) bottom: f64,
-}
-
-impl Plate {
-    /// The part of the plate that this copy sees in the plate of the first one.
-    pub(super) fn shared(&self) -> (f64, f64, f64, f64) {
-        let [x0, x1, y0, y1] = self.block;
-        (x0.max(x0 - self.at[0]), x1.min(x1 - self.at[0]), y0.max(y0 - self.at[1]), y1.min(y1 - self.at[1]))
-    }
-
-    /// Its numbers, for a key.
-    pub(super) fn numbers(&self) -> impl Iterator<Item = f64> {
-        self.at.into_iter().chain(self.block).chain([self.bottom])
-    }
 }
 
 /// The program ahead as an operation may count on it.
@@ -267,12 +258,15 @@ fn seen_by_each(world: &World, p: &Placing, chain: &Chain) -> Result<Option<Vec<
     if p.own.len() > MOST_COPIES {
         return Ok(None);
     }
+    let part = OnePart::of_chain(world, chain);
     let (mut out, mut work) = (Vec::with_capacity(p.own.len()), 0usize);
     for (_, c) in &p.own {
-        // Two blocks beside each other are at least one block apart along an axis: a shorter shift stays on one plate.
-        let one_plate = square && c[0].abs() < block[1] - block[0] - SAME && c[1].abs() < block[3] - block[2] - SAME;
-        let plate = one_plate.then_some(Plate { at: *c, block, bottom: lo.z });
-        if near(*c, [0.0; 3]) {
+        let first = near(*c, [0.0; 3]);
+        let one = first || part.holds(*c, || true);
+        let plate = (square && one).then(|| Plate::of(*c, block, lo.z)).flatten();
+        // In an earlier setup two uncut blocks could not stand as near as this: what it cut beside this copy was the first part (#9319).
+        let first_part_only = !one && in_one_block(*c, block);
+        if first {
             // The first place: the program ahead as an operation in no folder reads it. So no grid of the copies is under that one.
             let whole = chain.segments.iter().map(|s| Segment { setup: s.setup.clone(), turn: s.turn, ops: s.ops.iter().filter(|a| a.cut).cloned().collect() });
             out.push((Chain { segments: whole.collect() }, plate));
@@ -280,7 +274,8 @@ fn seen_by_each(world: &World, p: &Placing, chain: &Chain) -> Result<Option<Vec<
         }
         let mut met = false;
         let mut segments = Vec::with_capacity(chain.segments.len());
-        for (s, t) in chain.segments.iter().zip(&turns) {
+        for (i, (s, t)) in chain.segments.iter().zip(&turns).enumerate() {
+            let earlier = i + 1 < chain.segments.len();
             let mut ops = Vec::new();
             for a in s.ops.iter().filter(|a| a.cut && !p.with(a)) {
                 let short = p.lacks(a, t).is_some();
@@ -296,6 +291,10 @@ fn seen_by_each(world: &World, p: &Placing, chain: &Chain) -> Result<Option<Vec<
                     work = work.saturating_add(a.moves.len());
                     if work > MOST_MOVES {
                         return Ok(None);
+                    }
+                    // Counted, and not laid: so the limit of the work is the same with and without this rule.
+                    if earlier && first_part_only && !near(v, [0.0; 3]) {
+                        continue;
                     }
                     let Some(a) = moved(a, back(t, v)) else { continue };
                     met = true;

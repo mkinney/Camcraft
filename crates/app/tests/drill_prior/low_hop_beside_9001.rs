@@ -43,12 +43,12 @@ pub(super) fn catalog_tool(name: &str) -> Tool {
 
 /// The 6 mm mill of the cuts ahead: 30 mm of flute and a shank as thin as the
 /// cutter, so that its own stack stays clear of the 20 mm deep walls (#9000).
-fn long_mill() -> Tool {
+pub(super) fn long_mill() -> Tool {
     Tool { flute_len: 30.0, shank_d: 6.0, shank_len: 30.0, ..catalog_tool("EM-0600-4FL") }
 }
 
 /// A channel along Y at `x`, from Y 0 out over the edge at Y 20, down to Z 10.
-fn slot(x: f64, width: f64) -> OpParams {
+pub(super) fn slot(x: f64, width: f64) -> OpParams {
     OpParams::Slot {
         links: camcraft_app::links::Links::PLANAR,
         a: Point2::new(x, 0.0),

@@ -87,6 +87,9 @@ mod tap_cycle_7453;
 // #9101: a wall that only the other copies of a pattern folder cut.
 #[path = "drill_prior/copy_one_off_9101.rs"]
 mod copy_one_off_9101;
+// #9289: the cutter on a low hop beside a round stock.
+#[path = "drill_prior/round_cutter_9289.rs"]
+mod round_cutter_9289;
 mod thread_support;
 
 use flecs_ecs::prelude::World;

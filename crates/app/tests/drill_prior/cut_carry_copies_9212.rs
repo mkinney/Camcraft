@@ -46,7 +46,7 @@ fn held(trim: bool, y: f64, (count, by): (u32, f64), off: &[u32]) -> bool {
     let _ = hop(&mut d, [(-61.0, y), (61.0, y)]);
     folder(&mut d, "Drill1", ([0.0, -1.0, 0.0], count, by), off);
     let tp = model::toolpath_of(&d.world, &model::find_by_name(&d.world, "Drill1").expect("op")).expect("path");
-    let named = tp.warnings.iter().any(|w| matches!(w, Warning::ShankHit { .. }));
+    let named = tp.warnings.iter().any(|w| matches!(w, Warning::ShankHit { .. } | Warning::RapidInStock { .. }));
     assert_eq!(named, posting::post_setup_unwritten(&d.world).is_err(), "{:?}", tp.warnings);
     named
 }
@@ -70,6 +70,8 @@ fn the_part_of_copy_2_is_read_from_copy_3() {
     assert!(held(true, -58.0, (3, 30.0), &[]), "through the part of the next copy");
     assert!(!held(false, -35.0, (3, 5.0), &[]), "one uncut plate for the three, and clear of it");
     assert!(held(true, -35.0, (3, 30.0), &[]), "the holder of copy 1 reaches Y-25, 0 to 20 mm in the part of copy 2");
+    assert!(held(true, -35.0, (2, 30.0), &[]), "the same with two copies: the uncut blocks would be one plate");
+    assert!(held(true, -58.0, (257, 30.0), &[]), "more copies than are read one by one: the low hop is held");
 }
 
 /// Setup1 cuts a room, at the first place only or at each copy. In a setup with a carried stock the rapid of a mill in the room goes under
@@ -176,7 +178,10 @@ fn a_holder_beside_the_hole_is_read_at_the_first_place_with_copy_1_off() {
     ] {
         assert!(refused(part, (holes(y), holder, 31.0), (way, count, by), &[count]), "{part:?}, the holes at Y{y}");
     }
-    assert!(!refused([-50.0, 50.0, -10.0, 20.0], (holes(-26.0), 20.0, 31.0), (BACK, 2, 39.0), &[2]), "the holder is 6 mm clear of the part");
+    // The holder is 6 mm clear of the first part. A second block that is not cut fits 39 away too, and at copy 2 the holder is in it (#9319).
+    assert!(refused([-50.0, 50.0, -10.0, 20.0], (holes(-26.0), 20.0, 31.0), (BACK, 2, 39.0), &[2]), "an uncut block can stand at copy 2");
+    assert!(!refused([-50.0, 50.0, -10.0, 20.0], (holes(-26.0), 20.0, 31.0), (BACK, 2, 39.0), &[1]), "only copy 1: 6 mm clear of the part");
+    assert!(!refused([-50.0, 50.0, -10.0, 20.0], (holes(-31.0), 20.0, 31.0), (BACK, 2, 39.0), &[2]), "clear of an uncut block too");
 }
 
 /// Nothing is cut narrower: a Slot in the back half of the block and the drill have a folder each, with copies 3 and 4 on. At copy 3
@@ -297,4 +302,80 @@ fn a_stock_that_only_the_copies_have_clears_no_first_traverse() {
     folder(&mut d, "Drill1", row, &[]);
     let inside = post(&d).expect_err("in a folder");
     assert!(inside.contains(words), "{inside}");
+}
+
+/// Setup1 has one slot along X in a folder: copy 1 is past the block at Y28.5, and copy 2 cuts Y5 to Y20 away. So a part of 25 is left, and
+/// a second one fits 27 away.
+fn trimmed_by_copy_2(off: &[u32]) -> Doc {
+    let mut d = trimmed(false);
+    d.activate("Setup1");
+    trim_with_copies(&mut d, off);
+    d.activate("Setup2");
+    d
+}
+
+fn trim_with_copies(d: &mut Doc, off: &[u32]) {
+    let mut slot = super::super::declared_over_9073::channel();
+    if let OpParams::Slot { a, b, width, bottom_z, .. } = &mut slot {
+        (*a, *b, *width, *bottom_z) = (Point2::new(-60.0, 28.5), Point2::new(60.0, 28.5), 15.0, Height::fixed(0.0));
+    }
+    d.add("Trim", "Mill", SrcRef::Stock, slot);
+    folder(d, "Trim", (BACK, 2, 16.0), off);
+}
+
+/// #9319: what an operation of Setup1 cut at each copy of its own folder is read, and with copy 1 off nothing is proved. The hop at Y-40
+/// goes through a second part that stands from Y-47 to Y-22.
+#[test]
+fn a_part_that_a_folder_of_setup1_cut_narrower_is_read_as_it_is_left() {
+    for off in [&[][..], &[1]] {
+        let mut d = trimmed_by_copy_2(off);
+        let _ = hop(&mut d, [(-61.0, -40.0), (61.0, -40.0)]);
+        folder(&mut d, "Drill1", (BACK, 2, 27.0), &[]);
+        assert!(posting::post_setup_unwritten(&d.world).is_err(), "copy 1 of the slot off: {off:?}");
+    }
+}
+
+/// An operation that comes into Setup1 with copy 1 off counts for no path, and it ends the proof of one part. So it is in the stamp.
+#[test]
+fn an_operation_of_setup1_that_does_not_count_makes_the_path_stale() {
+    let mut d = trimmed(false);
+    d.activate("Setup1");
+    d.add("Room", "Mill", SrcRef::Stock, disc_at(-20.0, 0.0));
+    d.activate("Setup2");
+    let _ = hop(&mut d, [(-61.0, -40.0), (61.0, -40.0)]);
+    folder(&mut d, "Drill1", (BACK, 2, 27.0), &[]);
+    assert!(d.fresh("Drill1"));
+    d.activate("Setup1");
+    trim_with_copies(&mut d, &[1]);
+    d.activate("Setup2");
+    assert!(!d.fresh("Drill1"), "the part can be narrower now");
+    assert!(posting::post_setup_unwritten(&d.world).is_err());
+}
+
+/// A slot of Setup1 that cuts only air, at Y60 and at Y44. The answer is the same with its copy 1 on and off.
+#[test]
+fn a_copy_of_setup1_that_goes_on_or_off_does_not_change_the_proof() {
+    let at = |off: &[u32]| {
+        let mut d = trimmed(false);
+        d.activate("Setup1");
+        let mut slot = super::super::declared_over_9073::channel();
+        if let OpParams::Slot { a, b, width, bottom_z, .. } = &mut slot {
+            (*a, *b, *width, *bottom_z) = (Point2::new(-60.0, 60.0), Point2::new(60.0, 60.0), 15.0, Height::fixed(0.0));
+        }
+        d.add("Trim", "Mill", SrcRef::Stock, slot);
+        folder(&mut d, "Trim", (BACK, 2, 16.0), off);
+        d.activate("Setup2");
+        let w = &d.world;
+        let long = Tool { diameter: 6.0, flute_len: 60.0, shank_d: 6.0, ..catalog_tool("DR-0600") };
+        d.history.execute(w, AddTool::new(w, "Long", long).expect("tool"));
+        let mut hop = drill(-40.0, 12.0, 3.0);
+        if let OpParams::Drill { holes, .. } = &mut hop {
+            holes.iter_mut().zip([-61.0, 61.0]).for_each(|(h, x)| h.xy.x = x);
+        }
+        d.add("Hop", "Long", SrcRef::Entity("part".into()), hop);
+        folder(&mut d, "Hop", (BACK, 2, 27.0), &[]);
+        posting::post_setup_unwritten(&d.world).is_err()
+    };
+    assert_eq!(at(&[]), at(&[1]));
+    assert!(!at(&[]), "one plate that nothing cut: the hop is in front of it");
 }

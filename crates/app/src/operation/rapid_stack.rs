@@ -26,7 +26,7 @@ pub(super) struct TrueStock {
     /// The true shape of a carried stock, where it is proved.
     pub carried: Option<Carried>,
     /// Its stock is judged as the box round it.
-    boxed: bool,
+    pub(super) boxed: bool,
     /// The places of a path that a pattern folder posts at more than its own
     /// one (#9212). Empty for a path that is read at the first place only.
     places: Vec<[f64; 3]>,
@@ -115,7 +115,7 @@ impl TrueStock {
 
 /// Is a point found that is in the solid `a` and in `b` moved by `v`? `false`
 /// is no proof that there is none.
-fn share_a_point(a: &[Triangle], b: &[Triangle], v: [f64; 3]) -> bool {
+pub(super) fn share_a_point(a: &[Triangle], b: &[Triangle], v: [f64; 3]) -> bool {
     let ends = |f: &[Triangle]| crate::setup_align::bounds(f.iter().flat_map(|t| [t.a, t.b, t.c]));
     let (Some(p), Some(q)) = (ends(a), ends(b)) else { return false };
     let lo = [p.min.x.max(q.min.x + v[0]), p.min.y.max(q.min.y + v[1]), p.min.z.max(q.min.z + v[2])];
@@ -156,31 +156,31 @@ fn inside(f: &[Triangle], p: Point3) -> bool {
 
 /// A box in XY: x0, y0, x1, y1.
 #[derive(Clone, Copy)]
-struct Span([f64; 4]);
+pub(super) struct Span(pub(super) [f64; 4]);
 
 impl Span {
-    fn of(points: impl Iterator<Item = Point3>) -> Self {
+    pub(super) fn of(points: impl Iterator<Item = Point3>) -> Self {
         let none = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
         Self(points.fold(none, |s, p| [s[0].min(p.x), s[1].min(p.y), s[2].max(p.x), s[3].max(p.y)]))
     }
 
-    fn moved(self, v: [f64; 2]) -> Self {
+    pub(super) fn moved(self, v: [f64; 2]) -> Self {
         let s = self.0;
         Self([s[0] + v[0], s[1] + v[1], s[2] + v[0], s[3] + v[1]])
     }
 
-    fn grown(self, r: f64) -> Self {
+    pub(super) fn grown(self, r: f64) -> Self {
         let s = self.0;
         Self([s[0] - r, s[1] - r, s[2] + r, s[3] + r])
     }
 
-    fn meet(self, o: Self) -> Self {
+    pub(super) fn meet(self, o: Self) -> Self {
         let (s, o) = (self.0, o.0);
         Self([s[0].max(o[0]), s[1].max(o[1]), s[2].min(o[2]), s[3].min(o[3])])
     }
 
     /// A box that is not known meets each other one.
-    fn meets(self, o: Self) -> bool {
+    pub(super) fn meets(self, o: Self) -> bool {
         let m = self.meet(o).0;
         !(m[0] > m[2] || m[1] > m[3])
     }
@@ -232,8 +232,8 @@ fn widest(cx: &VerifyContext) -> f64 {
 /// The solids that a carried stock is inside of, and the largest distance that
 /// a true stock stands past its mesh.
 pub(super) struct Carried {
-    solids: Vec<Vec<Triangle>>,
-    error: f64,
+    pub(super) solids: Vec<Vec<Triangle>>,
+    pub(super) error: f64,
 }
 
 impl Carried {

@@ -58,7 +58,7 @@ mod across;
 pub(crate) mod ahead;
 mod carried_cache;
 mod copies;
-pub(crate) use copies::places;
+pub(crate) use copies::{numbered_places, places};
 mod alone;
 pub(crate) use alone::{as_alone, leave_ahead, same_as_alone};
 pub use copies::{CopyGap, copy_gap};
@@ -69,8 +69,11 @@ mod highest;
 pub use declared_over::{DeclaredReach, declared_reach};
 pub(crate) use declared_past::{carried_solids, declared_gaps, stands_past};
 pub(crate) mod pilots;
-mod plan;
+mod one_part; mod plan; mod plate;
 pub(crate) use plan::{SharedCuts, cut_before};
+pub(crate) use one_part::{OnePart, write_ahead};
+mod cuts_there;
+pub(crate) use cuts_there::CutsThere;
 pub use plan::prior_plan;
 mod sources;
 pub use sources::{rest_source_walks, rest_sources};
@@ -225,7 +228,7 @@ pub struct PriorPlan {
     /// Where the grids of `copies` are kept.
     kept: Vec<stock_state::Keyed>,
     /// The copy stands on the plate of the first place.
-    plate: Option<copies::Plate>,
+    plate: Option<plate::Plate>,
     /// The height that the operations left out of a copy cut the whole block to.
     top: Option<f64>,
     /// This plan, or the one that it is a copy of, has copies.
