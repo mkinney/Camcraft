@@ -395,7 +395,7 @@ mod clearance_stock; mod exact_loop; pub mod exact_ride; mod exact_words; // #65
 mod prior_reread;
 mod first_traverse;
 mod first_traverse_entry;
-mod first_traverse_live; mod on_standing_top; mod standing_top; pub(crate) use standing_top::StandingCorners; // #9164
+mod first_traverse_live; mod carried_top; mod on_standing_top; mod standing_top; pub(crate) use standing_top::StandingCorners; // #9164
 mod first_traverse_script_cache;
 // #7469: the words a post refusal gives.
 mod plunge_text;
@@ -414,7 +414,7 @@ mod top_stock; mod contour_exit; mod contour_first_plan; mod contour_travel;
 mod tab_stock;
 mod stock_top_law;
 // #9001: the shank and the holder on a lateral rapid.
-mod prism_stock; mod rapid_copies; mod rapid_stack;
+mod prism_stock; mod rapid_copies; mod rapid_stack; mod round_cover;
 // #266: a tap judged at its thread's core.
 mod tap_core;
 pub mod tap_pair;
