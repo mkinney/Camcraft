@@ -11,6 +11,8 @@ use super::*;
 
 #[path = "block_of_others_9280.rs"]
 mod block_of_others;
+#[path = "block_of_later_9299.rs"]
+mod block_of_later;
 
 /// A block of 100 x 40 x 30. "Slot" and "Drill1" have a folder each, with 3 copies `apart` along Y-. Copy 3 is as far away as the
 /// block is wide, so it has a block of its own, and copy 2 stands between the two.
@@ -42,6 +44,8 @@ struct Between {
     faced: bool,
     /// "Under" ahead of the two, with a T-slot cutter: a folder with copies 1 and 3 on.
     undercut: bool,
+    /// "Slot" comes after "Drill1", and has no path when that is generated (#9299).
+    later: bool,
 }
 
 fn switch_of(d: &mut Doc, member: &str, copy: u32, on: bool) {
@@ -53,7 +57,7 @@ fn switch_of(d: &mut Doc, member: &str, copy: u32, on: bool) {
 impl Between {
     fn on(setup: &'static str, slot: &'static [u32], drill: &'static [u32]) -> Self {
         let (y, wide, hop, apart, holder) = (-10.0, 20.0, 12.0, 20.0, 14.0);
-        Self { setup, y, wide, beside: 0.0, ends: None, hop, r: None, apart, count: 3, dir: -1.0, slot, drill, alone: false, holder, faced: false, undercut: false }
+        Self { setup, y, wide, beside: 0.0, ends: None, hop, r: None, apart, count: 3, dir: -1.0, slot, drill, alone: false, holder, faced: false, undercut: false, later: false }
     }
 
     /// The document, and what the post says or the refusal of "Drill1".
@@ -99,7 +103,9 @@ impl Between {
         if let OpParams::Slot { a, b, width, .. } = &mut slot {
             (*a, *b, *width) = (Point2::new(-45.0, self.y), Point2::new(45.0, self.y), self.wide);
         }
-        d.add("Slot", "Mill", SrcRef::Stock, slot);
+        if !self.later {
+            d.add("Slot", "Mill", SrcRef::Stock, slot.clone());
+        }
         let w = &d.world;
         let tool = Tool { diameter: 6.0, flute_len: 8.0, shank_d: 6.0, shank_len: 4.0, holder_d: self.holder, holder_len: 25.0, ..catalog_tool("DR-0600") };
         d.history.execute(w, AddTool::new(w, "Drill", tool).expect("tool"));
@@ -113,6 +119,9 @@ impl Between {
             holes.iter_mut().zip([-x, x]).for_each(|(hole, x)| hole.xy.x = x);
         }
         d.history.execute(w, CreateOperation::new(w, "Drill1", "Drill", SrcRef::Entity("part".into()), holes).expect("drill"));
+        if self.later {
+            d.history.execute(w, CreateOperation::new(w, "Slot", "Mill", SrcRef::Stock, slot).expect("slot"));
+        }
         let kind = PatternKind::Linear { dir: [0.0, self.dir, 0.0], count: self.count, spacing: self.apart };
         for member in ["Slot", "Drill1"].into_iter().take(if self.alone { 1 } else { 2 }) {
             d.history.execute(w, CreatePatternFolder::new(w, &kind, Default::default(), &[member.to_owned()]).expect("folder"));
@@ -120,10 +129,20 @@ impl Between {
         for (member, on) in [("Slot", self.slot), ("Drill1", self.drill)].into_iter().take(if self.alone { 1 } else { 2 }) {
             (1..=self.count).filter(|n| !on.contains(n)).for_each(|n| switch_of(&mut d, member, n, false));
         }
-        d.generate("Slot");
+        // On a carried stock the stamp has no proof that a later copy is on the first block, so the new folders made the Face Stale one
+        // time (#9299). In Setup1 it has the proof: there the Face stays as it was made, and must be fresh.
+        if self.faced && self.setup == "Setup2" {
+            d.generate("Face");
+        }
+        if !self.later {
+            d.generate("Slot");
+        }
         let made = GenerateOperation::new(&d.world, "Drill1").map_err(|e| e.to_string());
         let posted = made.and_then(|made| {
             d.history.execute(&d.world, made);
+            if self.later {
+                d.generate("Slot");
+            }
             posting::post_setup_unwritten(&d.world).map(|_| ()).map_err(|e| format!("{e:?}"))
         });
         (d, posted)

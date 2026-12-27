@@ -7,8 +7,8 @@
 //!
 //! - A rapid straight up starts where the move before it ended, and a feed is not read (#3013).
 //! - The traverse from one copy to the next is at the clearance plane. The first-traverse law holds a plane under the stock top.
-//! - A place where only an operation ahead of another folder cuts shows a block too (#9280). So a path in no folder is read here
-//!   when there is such a place: it has one copy, at its own place.
+//! - A place where only an operation of another folder cuts, ahead or later in the setup, shows a block too (#9280, #9299). So a path
+//!   in no folder is read here when there is such a place: it has one copy, at its own place.
 //! - A copy more never ends a finding: the blocks, the grid and the cuts of one copy do not depend on which others are on.
 //!
 //! Provenance: our own reading of the shop rule "the whole tool must clear the work on a rapid", for the document model of #3012.
@@ -35,7 +35,7 @@ pub(super) struct Stock {
 struct Copies {
     /// Number and shift; empty for a path that is read at the first place only.
     places: Vec<(u32, V)>,
-    /// The places where only an operation ahead of another folder cuts, less the ones that are proved to be on the part of the first
+    /// The places where only an operation of another folder cuts, less the ones that are proved to be on the part of the first
     /// place. None when they cannot be read.
     others: Option<Vec<V>>,
     /// For each copy, does it stand on the part of the first place? None where no earlier setup cut the stock: its uncut shape decides.
@@ -46,7 +46,8 @@ struct Copies {
     cuts: Option<crate::rest::CutsThere>,
 }
 
-/// The most copies and the most places of other folders that are read one by one, the most blocks near a path, and the most facets of them all.
+/// The most copies and the most places of other folders with a block of their own that are read one by one, the most blocks near a path,
+/// and the most facets of them all.
 const MOST_COPIES: usize = 256;
 const MOST_OTHERS: usize = 1024;
 const MOST_SOLIDS: usize = 1024;
@@ -118,7 +119,16 @@ impl Copies {
         if self.places.len() > MOST_COPIES {
             return None;
         }
-        let blocks = self.blocks(self.others.as_ref().filter(|o| o.len() <= MOST_OTHERS)?,|v| true_shape && solids.iter().any(|a| solids.iter().any(|b| share_a_point(a, b, v))));
+        let others = self.others.as_ref()?;
+        // A place on the first block costs only its proof, so many of them refuse no path (#9299).
+        let facets = solids.iter().fold(0usize, |n, s| n.saturating_add(s.len()));
+        if others.len() > MOST_OTHERS && others.len().saturating_mul(facets) > MOST_FACETS {
+            return None;
+        }
+        let blocks = self.blocks(others, |v| true_shape && solids.iter().any(|a| solids.iter().any(|b| share_a_point(a, b, v))));
+        if blocks.len() > MOST_COPIES + MOST_OTHERS {
+            return None;
+        }
         let spans: Vec<Span> = solids.iter().map(|f| Span::of(f.iter().flat_map(|t| [t.a, t.b, t.c]))).collect();
         let (mut out, mut known, mut facets) = (AtCopies::default(), HashMap::new(), 0usize);
         for (_, c) in &self.places {
