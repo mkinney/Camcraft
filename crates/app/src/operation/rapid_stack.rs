@@ -206,7 +206,7 @@ fn past_the_first(path: &Toolpath, cx: &VerifyContext, at: &[usize], (solids, fi
     let mut all: Option<DeclaredGaps> = None;
     for solid in solids {
         camcraft_motion::cancel::check_inner().map_err(|e| e.to_string())?;
-        all = match (all, DeclaredGaps::of(&lattice, solid, first)?) {
+        all = match (all, crate::rest::gaps_between(&lattice, solid, first)?) {
             (Some(all), Some(here)) => Some(all.and(&here)?),
             (all, here) => all.or(here),
         };
