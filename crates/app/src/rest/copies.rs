@@ -16,7 +16,8 @@
 //!   they count as not there. The first place always counts (`rest::alone`).
 //!
 //! The raw stock of a copy is the raw stock of the first one. On one plate
-//! (a shift inside the stock) nothing stands past the edge of the plate (`rest::plate`).
+//! (a shift inside the stock) nothing stands past the edge of the plate but the
+//! block of another copy (`rest::plate`).
 //!
 //! Provenance: our own document model of the pattern folders (#3012).
 
@@ -29,6 +30,7 @@ use super::ahead::Ahead;
 use super::stock_state::load_moves;
 use super::across::{Chain, Segment, carried_block, chain_of};
 use super::one_part::OnePart;
+use super::others::{cut_ahead, shown_later, shows};
 use super::plate::{Plate, in_one_block};
 use crate::cl::{Toolpath, transform::translate};
 use crate::geometry::Point3;
@@ -55,7 +57,7 @@ pub(super) fn near(a: V, b: V) -> bool {
 
 /// Where the program cuts one operation and the ones ahead of it.
 pub(super) struct Placing {
-    folder: String,
+    pub(super) folder: String,
     /// The first place, and the other enabled copies: number and shift. The first place is read also when copy 1 is off: so a
     /// folder can refuse more than the path at its own place, and never less.
     pub(super) own: Vec<(u32, V)>,
@@ -70,18 +72,33 @@ pub(super) struct Placing {
 impl Placing {
     /// None for an operation that is cut at its own place only, and while the door is closed (`rest::alone`).
     pub(super) fn of(world: &World, name: &str) -> Option<Self> {
-        let mut active: Vec<_> = if super::alone::closed() { return None } else { folders(world).into_iter().filter(|(_, def)| !def.suppressed).collect() };
-        let at = active.iter().position(|(_, def)| def.members.iter().any(|m| m == name))?;
-        let (folder, def) = active.swap_remove(at);
-        let mut own = enabled_offsets(&def);
-        if own.iter().all(|(_, o)| near(*o, [0.0; 3])) {
-            return None;
-        }
+        Some(Self::of_each(world, name)).filter(|p| !p.own.iter().all(|(_, o)| near(*o, [0.0; 3])))
+    }
+
+    /// For each operation; one that is in no folder has one copy, at its own place. While the door is closed there is no folder.
+    pub(super) fn of_each(world: &World, name: &str) -> Self {
+        let mut active = if super::alone::closed() { Vec::new() } else { folders(world) };
+        active.retain(|(_, def)| !def.suppressed);
+        let at = active.iter().position(|(_, def)| def.members.iter().any(|m| m == name));
+        let (folder, mut own, same) = at.map(|at| active.swap_remove(at)).map_or_else(
+            || (String::new(), vec![(1, [0.0; 3])], Vec::new()),
+            |(folder, def)| (folder, enabled_offsets(&def), def.members),
+        );
         let first_off = !own.iter().any(|(_, o)| near(*o, [0.0; 3]));
         if first_off { own.insert(0, (1, [0.0; 3])) }
         let shifts = |def| enabled_offsets(def).into_iter().map(|(_, o)| o).collect::<Vec<_>>();
         let others = active.iter().flat_map(|(_, def)| def.members.iter().map(|m| (m.clone(), shifts(def)))).collect();
-        Some(Self { folder, own, first_off, same: def.members.into_iter().collect(), others })
+        Self { folder, own, first_off, same: same.into_iter().collect(), others }
+    }
+
+    /// No other folder has a member.
+    pub(super) fn no_others(&self) -> bool {
+        self.others.is_empty()
+    }
+
+    /// The places of `name` in another folder; none for an operation in no folder and for one of this folder.
+    pub(super) fn places_in_others(&self, name: &str) -> &[V] {
+        self.others.get(name).map_or(&[], Vec::as_slice)
     }
 
     pub(super) fn places(&self, a: &Ahead) -> Vec<V> {
@@ -90,12 +107,15 @@ impl Placing {
 
     /// The number of the first copy that `a` does not cut as it cuts the first one; `turns` lead from its setup to the one of
     /// the operation.
-    fn lacks(&self, a: &Ahead, turns: &[CarryTurn]) -> Option<u32> {
-        if self.with(a) {
-            return None;
-        }
-        let places: Vec<V> = self.places(a).into_iter().map(|s| turned(turns, s)).collect();
-        self.own.iter().find(|(_, c)| !places.iter().any(|s| near(*s, *c))).map(|(n, _)| *n)
+    pub(super) fn lacks(&self, a: &Ahead, turns: &[CarryTurn]) -> Option<u32> {
+        self.lacking(a, turns).next()
+    }
+
+    /// The number of each such copy.
+    pub(super) fn lacking(&self, a: &Ahead, turns: &[CarryTurn]) -> impl Iterator<Item = u32> {
+        let with = self.with(a);
+        let places: Vec<V> = if with { Vec::new() } else { self.places(a).into_iter().map(|s| turned(turns, s)).collect() };
+        self.own.iter().filter(move |(_, c)| !with && !places.iter().any(|s| near(*s, *c))).map(|(n, _)| *n)
     }
 
     /// `a` is in the same folder: it cuts each copy before the operation does.
@@ -137,7 +157,7 @@ pub(super) fn declares(world: &World, chain: &Chain) -> Option<String> {
 }
 
 /// A direction through the turns.
-fn turned(turns: &[CarryTurn], v: V) -> V {
+pub(super) fn turned(turns: &[CarryTurn], v: V) -> V {
     let at = |p: V| {
         let q = turns.iter().fold(Point3::new(p[0], p[1], p[2]), |p, t| t.apply(p));
         [q.x, q.y, q.z]
@@ -146,7 +166,7 @@ fn turned(turns: &[CarryTurn], v: V) -> V {
 }
 
 /// The direction that the turns take to `v`: they are rigid.
-fn back(turns: &[CarryTurn], v: V) -> V {
+pub(super) fn back(turns: &[CarryTurn], v: V) -> V {
     [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].map(|e| turned(turns, e).iter().zip(v).map(|(a, b)| a * b).sum())
 }
 
@@ -217,7 +237,7 @@ pub(super) fn credited(world: &World, name: &str, setup: Option<&str>, with_move
             load_moves(world, std::slice::from_mut(a));
         }
     }
-    let seen = seen_by_each(world, &p, &chain)?;
+    let seen = seen_by_each(world, &p, &chain, &shown_later(world, &p, name, &chain))?;
     let turns = turns_after(&chain);
     for (s, t) in chain.segments.iter_mut().zip(&turns) {
         // A tilted one stays: a grid that cannot be read is refused, as for an operation in no folder.
@@ -235,12 +255,27 @@ fn whole(p: &Placing, chain: &Chain) -> bool {
 }
 
 /// For each setup of the chain, the turns from it to the last one.
-fn turns_after(chain: &Chain) -> Vec<Vec<CarryTurn>> {
+pub(super) fn turns_after(chain: &Chain) -> Vec<Vec<CarryTurn>> {
     (0..chain.segments.len()).map(|i| chain.segments[i + 1..].iter().filter_map(|s| s.turn).collect()).collect()
 }
 
+/// The places of the program so far, of this folder and of the others, and the ones that only a `later` operation shows
+/// (#9299, #9356), that do not surely stand on the part of the first place: each one shows a block (#9270). In the first setup no part is
+/// narrower than the uncut block.
+fn blocks_of_others(world: &World, p: &Placing, (chain, later): (&Chain, &[V]), turns: &[Vec<CarryTurn>], block: [f64; 4], part: &OnePart) -> Vec<V> {
+    let ahead = cut_ahead(p, chain, turns, |a| shows(world, a));
+    let mut out: Vec<V> = Vec::new();
+    for (v, uncut) in p.own.iter().map(|(_, c)| (*c, false)).chain(ahead).chain(later.iter().map(|v| (*v, !chain.crosses()))) {
+        let on_the_first = near(v, [0.0; 3]) || in_one_block(v, block) && (uncut || part.holds(v, || true));
+        if !on_the_first && !out.iter().any(|o| near(*o, v)) {
+            out.push(v);
+        }
+    }
+    out
+}
+
 /// What each copy sees beside the operations that cut them all; none where a copy meets nothing but what cuts them all, or where it is too much.
-fn seen_by_each(world: &World, p: &Placing, chain: &Chain) -> Result<Option<Vec<Seen>>, String> {
+fn seen_by_each(world: &World, p: &Placing, chain: &Chain, later: &[V]) -> Result<Option<Vec<Seen>>, String> {
     let origin = crate::setup::effective(world, chain.origin());
     let block = if chain.crosses() {
         carried_block(world, chain)?
@@ -259,11 +294,14 @@ fn seen_by_each(world: &World, p: &Placing, chain: &Chain) -> Result<Option<Vec<
         return Ok(None);
     }
     let part = OnePart::of_chain(world, chain);
+    let others = blocks_of_others(world, p, (chain, later), &turns, block, &part);
+    // One of them can stand where an earlier setup cut the first part. So no copy surely has that cut from the first part only.
+    let in_the_first = others.iter().any(|v| in_one_block(*v, block));
     let (mut out, mut work) = (Vec::with_capacity(p.own.len()), 0usize);
     for (_, c) in &p.own {
         let first = near(*c, [0.0; 3]);
-        let one = first || part.holds(*c, || true);
-        let plate = (square && one).then(|| Plate::of(*c, block, lo.z)).flatten();
+        let one = first || !in_the_first && part.holds(*c, || true);
+        let plate = (square && one).then(|| Plate::of(*c, &others, block, lo.z)).flatten();
         // In an earlier setup two uncut blocks could not stand as near as this: what it cut beside this copy was the first part (#9319).
         let first_part_only = !one && in_one_block(*c, block);
         if first {
@@ -324,71 +362,32 @@ pub(super) fn term(world: &World, name: &str, chain: &Chain) -> Option<u64> {
         h.write(b"declared-at-each-copy");
         crate::operation::write_setup_stock(world, Some(&setup), &mut h)?;
     }
-    h.write(b"camcraft-pattern-copies-9212");
+    h.write(b"camcraft-pattern-copies-9270");
     let put = |places: &mut dyn Iterator<Item = V>, h: &mut std::hash::DefaultHasher| {
         let all: Vec<V> = places.collect();
         h.write_usize(all.len());
         all.iter().flatten().for_each(|v| h.write_u64(v.to_bits()));
     };
     put(&mut p.own.iter().map(|(_, o)| *o), &mut h);
-    for (s, t) in chain.segments.iter().zip(turns_after(chain)) {
+    let turns = turns_after(chain);
+    // One that gets no credit for its cut shows a block too (#9270).
+    let shown = cut_ahead(&p, chain, &turns, |a| !a.cut && shows(world, a));
+    if !shown.is_empty() {
+        put(&mut shown.into_iter().map(|(v, _)| v), &mut h);
+    }
+    let later = shown_later(world, &p, name, chain);
+    if !later.is_empty() {
+        h.write(b"blocks-of-later-folders-9299");
+        put(&mut later.into_iter(), &mut h);
+    }
+    for (s, t) in chain.segments.iter().zip(turns) {
         for a in s.ops.iter().filter(|a| a.cut) {
             h.write_u8(u8::from(p.lacks(a, &t).is_none()));
-            // Each place: one that no copy stands at can still make a hole of another copy.
+            // Each place: one that no copy stands at can still make a hole of another copy, and a block stands there (#9270).
             if !p.with(a) {
                 put(&mut p.places(a).into_iter(), &mut h);
             }
         }
     }
     Some(h.finish())
-}
-
-/// The copies of an operation that do not have all that is cut ahead of its own place.
-pub struct CopyGap {
-    /// The copy and what it does not have.
-    pub what: String,
-    /// What to do about it.
-    pub advice: String,
-    /// The cut counts as not there.
-    pub dropped: bool,
-}
-
-/// The folder of `name`, the first copy that does not have all that is cut ahead, and the operation whose cut it has not in
-/// the same way.
-fn first_gap(world: &World, name: &str, setup: Option<&str>) -> Option<(Placing, u32, String)> {
-    let p = Placing::of(world, name)?;
-    let chain = chain_of(world, name, setup, false).ok()?;
-    let turns = turns_after(&chain);
-    let (n, ahead) = chain.segments.iter().zip(&turns).find_map(|(s, t)| s.ops.iter().filter(|a| a.cut).find_map(|a| Some((p.lacks(a, t)?, a.name.clone()))))?;
-    Some((p, n, ahead))
-}
-
-fn label(world: &World, key: &str) -> String {
-    crate::model::find_by_name(world, key).map_or_else(|| key.to_owned(), |e| crate::model::operation_label(world, key, &e))
-}
-
-/// Why a path that counts on such a cut is out of date.
-pub(super) fn stale(world: &World, name: &str, setup: Option<&str>) -> Option<String> {
-    let (p, n, ahead) = first_gap(world, name, setup)?;
-    Some(format!("it is read at each copy of pattern folder '{}', and copy {n} does not have what operation '{}' ahead of it cuts at the first one - regenerate the program in order", label(world, &p.folder), label(world, &ahead)))
-}
-
-/// The gap of `name`, for its refusal and its note.
-#[must_use]
-pub fn copy_gap(world: &World, name: &str, setup: Option<&str>) -> Option<CopyGap> {
-    let (p, n, ahead) = first_gap(world, name, setup)?;
-    let dropped = matches!(credited(world, name, setup, false), Ok(Credited::Whole(_)) | Err(_));
-    let (folder, ahead) = (label(world, &p.folder), label(world, &ahead));
-    let (what, advice) = if dropped {
-        (format!("copy {n} of pattern folder '{folder}' does not have what '{ahead}' cuts at the first one, so that does not count"), format!("put '{ahead}' in the folder too, or cut each copy"))
-    } else {
-        let copies = p.own.len();
-        let what = match super::pilots::copy_without_hole(world, name, setup, &p) {
-            Some(n) => format!("copy {n} of pattern folder '{folder}' has no hole there"),
-            None if copies == 1 => format!("copy {n} of pattern folder '{folder}' is not cut as the first place"),
-            None => format!("one of the {copies} copies of pattern folder '{folder}' is not cut as the first one"),
-        };
-        (what, "the holes and the stock ahead count only where each copy has them".to_owned())
-    };
-    Some(CopyGap { what, advice, dropped })
 }

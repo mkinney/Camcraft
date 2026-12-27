@@ -165,6 +165,8 @@ pub struct GenJob {
     /// The area controls resolved against the world (M11.5); `None` for
     /// the identity - an untouched operation carries nothing new.
     pub(super) area: Option<Result<AreaCtx, GenError>>,
+    /// Whether all authored area controls are at their defaults (#7370).
+    pub(super) area_is_default: bool,
     /// Protected "Do not touch" items resolved into job coordinates (#2055), plus requested clearance (mm).
     pub(super) avoid: Option<Result<(Vec<verify::AvoidItem>, f64), GenError>>,
     /// The work offset's world origin (`posting::wcs_context`), the
@@ -468,7 +470,7 @@ pub(super) fn collect_one(world: &World, op: &Operation, op_name: &str) -> Resul
         stock_cover_allowance = allowance;
         stock_cover_carried = facets.filter(|_| matches!(op.params, OpParams::Contour { .. }));
     }
-    let mut stack_carried = super::rapid_copies::Stock::of(world, op_name, setup, carried.stock.is_some(), super::plunge_copies::reads(&op.params, &tool));
+    let mut stack_carried = super::rapid_copies::Stock::of(world, op_name, setup, &op.src, carried.stock.is_some(), super::plunge_copies::reads(&op.params, &tool));
     if let Some((facets, aabb)) = carried.stock {
         if matches!(op.src, SrcRef::Stock) {
             material.facets = facets.clone();
@@ -619,7 +621,7 @@ pub(super) fn collect_one(world: &World, op: &Operation, op_name: &str) -> Resul
         let hi = Point3::new(hi.x, hi.y, top);
         material.facets = crate::geometry::cube(lo, hi).facets.to_vec();
         material.top = top;
-        stack_carried.first.carried = None;
+        stack_carried.first.read_the_box();
         stock_facets = Some(material.facets.clone());
         stock_aabb = Some((lo, hi));
         analytic_stock = true;
@@ -683,6 +685,7 @@ pub(super) fn collect_one(world: &World, op: &Operation, op_name: &str) -> Resul
         keep_bodies,
         neighbour_parts: super::keep_law::neighbour_parts(world, setup, &op.params, &op.src, part_solid),
         area,
+        area_is_default: op.area.is_default(),
         avoid,
         wcs_origin,
         spindle_note,

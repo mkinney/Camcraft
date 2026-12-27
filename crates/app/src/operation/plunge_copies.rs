@@ -6,6 +6,7 @@
 //!
 //! - The kinds are those whose planner refuses such a feed at the first place. A drill, a tap, a bore and a thread mill are not read.
 //! - The post writes the copies by their number, so what this path cuts at a lower copy is cut.
+//! - A block that only an operation of another folder shows is read too, also for a path in no folder (#9367).
 //! - The block of the first place is not read again at that place: the planner and the laws there have done it.
 //! - What cannot be read holds each such feed that ends under the stock top.
 //!
@@ -23,12 +24,12 @@ use crate::tools::Tool;
 use crate::verify::{self, PlungesThere, StockThere, VerifyContext, Warning};
 
 use super::OpParams;
-use super::rapid_copies::{AtCopies, V, sub};
+use super::rapid_copies::{AtCopies, SHOWN, V, sub, whose};
 
 /// The most cells along one side of the grid under one feed.
 const MOST_CELLS: f64 = 1000.0;
-/// How each note of this reading goes on after the number of its copy.
-const SAID: &str = " of the pattern folder: a tool that does not cut at its centre feeds straight down into stock";
+/// How each note of this reading goes on after the name of its copy ([`whose`]).
+const SAID: &str = ": a tool that does not cut at its centre feeds straight down into stock";
 const UNREAD: &str = "the stock at the copies of the pattern folder cannot be read, so each feed straight down of a tool that does not cut at its centre is held";
 
 /// Is a feed straight down into stock a fault for `params` with `tool`?
@@ -56,7 +57,7 @@ pub(super) fn reads_named(world: &World, tool_name: &str, params: &OpParams) -> 
 
 /// The note of this reading on a path, for the text of the refusal.
 pub(super) fn copy_said(notes: &[String]) -> Option<&str> {
-    notes.iter().map(String::as_str).find(|n| n.starts_with(UNREAD) || n.starts_with("copy ") && n.contains(SAID))
+    notes.iter().map(String::as_str).find(|n| n.starts_with(UNREAD) || (n.starts_with("copy ") || n.starts_with(SHOWN)) && n.contains(SAID))
 }
 
 /// Name each feed straight down that goes into stock at a copy. The note names the first such copy. `near`: the solids at each copy,
@@ -109,7 +110,7 @@ pub(super) fn judge(
             }
         }
         if !hit.is_empty() && said.is_none() {
-            said = Some(format!("copy {n}{SAID} that stands there - use an entry with no plunge, a tool that cuts at its centre, or cut that stock ahead at each copy"));
+            said = Some(format!("{}{SAID} that stands there - use an entry with no plunge, a tool that cuts at its centre, or cut that stock ahead at each copy", whose(places, *n, *at)));
         }
         open.retain(|i| !hit.contains(i));
         warns.extend(hit.into_iter().map(|at| Warning::CenterCutPlunge { at }));

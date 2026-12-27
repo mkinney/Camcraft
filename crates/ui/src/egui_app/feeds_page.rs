@@ -219,14 +219,19 @@ fn op_chip_load_rows(ui: &mut Ui, state: &mut State, tool: &camcraft_app::tools:
             }
         });
     }
-    if let Some(plunge_mut) = plunge_feed_mut(&mut state.op_ui.params) {
+    // A tap feeds at its pitch: a feed per tooth would write a feed that does
+    // not post.
+    let taps = super::holes_page::says::tap_feed(state).is_some();
+    let mut typed = None;
+    if let Some(plunge_mut) = plunge_feed_mut(&mut state.op_ui.params).filter(|_| !taps) {
         let pfz = recipes_fill::feed_per_tooth(*plunge_mut, tool.rpm, tool.flutes).unwrap_or_default();
         let line = if let Some(why) = refusal {
             why.to_owned()
         } else {
             format!("{} per tooth (edits plunge feed)", recipes_derived::fz_text(pfz, u))
         };
-        prop_row(ui, "Plunge fz", |ui| {
+        let was = *plunge_mut;
+        let again = super::fields::numeric::typed_in(ui, |ui| prop_row(ui, "Plunge fz", |ui| {
             if let Some(v) = recipes_speeds::field(
                 ui,
                 recipes_speeds::fz_display(pfz, u),
@@ -240,7 +245,12 @@ fn op_chip_load_rows(ui: &mut Ui, state: &mut State, tool: &camcraft_app::tools:
             {
                 *plunge_mut = f;
             }
-        });
+        }));
+        typed = (again || was.to_bits() != plunge_mut.to_bits()).then_some(*plunge_mut);
+    }
+    // A drill has one feed (`holes_page::says::feed_row`).
+    if let (Some(f), camcraft_app::operation::OpParams::Drill { feed, .. }) = (typed, &mut state.op_ui.params) {
+        *feed = f;
     }
 }
 

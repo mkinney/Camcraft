@@ -102,6 +102,24 @@ fn a_holder_that_feeds_into_the_block_at_a_copy_is_held() {
     }
 }
 
+/// "Op" is in no folder. Copy 2 of the slot ahead stands on a block of its own, from Y-120 to Y-80. The feed ends with the holder 3 mm in it.
+#[test]
+fn a_feed_in_no_folder_into_a_block_that_another_folder_shows_is_held() {
+    for setup in ["Setup1", "Setup2"] {
+        let at = |to: f64, off: &[u32]| {
+            let mut d = block_in(setup);
+            d.add("Other", "Mill", SrcRef::Stock, room(0.0, 14.0));
+            put_in_folder(&mut d, &["Other"], (2, 100.0), PatternOrder::ByTool, off);
+            d.add("Op", "Short", part(), run(-50.0, to));
+            held(&d)
+        };
+        let refusal = at(-73.0, &[]).unwrap_or_else(|| panic!("{setup}: posts"));
+        assert!(refusal.contains("a copy of another pattern folder shows a block here: the shank or the holder"), "{setup}: {refusal}");
+        assert_eq!(at(-69.0, &[]), None, "{setup}: 1 mm in front of that block");
+        assert_eq!(at(-73.0, &[2]), None, "{setup}: that block is not there");
+    }
+}
+
 /// The disc of the issue: arcs, and the last circle of a pass starts and ends at one point.
 #[test]
 fn a_holder_on_an_arc_at_a_copy_is_held() {
@@ -164,6 +182,8 @@ fn a_copy_where_the_room_is_cut_ahead_posts() {
         d.add("Room", "Mill", SrcRef::Stock, room(y, 26.0));
         d.add("Op", "Short", part(), run(105.0, 87.0));
         put_in_folder(&mut d, &["Op"], (2, 60.0), PatternOrder::ByTool, &[]);
+        // The folder shows a block more, so the path of the room is out of date too (#9280).
+        ["Room", "Op"].into_iter().for_each(|name| d.generate(name));
         assert_eq!(held(&d).is_some(), stands, "the room at Y{y}");
     }
     for order in [PatternOrder::ByTool, PatternOrder::ByPart] {

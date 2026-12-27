@@ -7,11 +7,14 @@
 - The reading comes after the acquittals. Those read the solid of the first place and could take a true finding away.
 - The block of the first place is not read again. The laws there have done it, on the highest stock of all copies.
 - The area of an arc is that of its chords. A full circle starts and ends at one point, so its two ends say nothing about its area. The rapids at a copy use the same area now, which can only be larger.
+- A path in no folder is read the same way beside a block that only another folder shows (#9280). Its note says so in place of a copy number.
+- On the grid, the column of the stock is asked first and the own cuts of the path only where stock stands. This is for the time: the own cuts are the dear question, and most of a copy is over air. So a part of the path whose own cut cannot be read holds a feed only where stock stands.
+- A stop inside a copy proves nothing: each feed that is still open there counts as held.
 - Stock that cannot be read (more than 256 copies near the edge of the block, or a mesh of unknown fidelity) holds each feed with the shank or the holder under the top of the stock. It does not hold a feed whose flutes reach over that top.
 
 **Why:** The Prime Directive. A path whose first place was off the block fed its holder 3 mm into the block at copy 2, and the program posted.
 
-**What is out of date:** Each path in a folder that is posted at more than its own place. It is made again one time: the text of the copies in `stamp_9001` changed. No other stamp moves.
+**What is out of date:** Each path in a folder that is posted at more than its own place. Also each path in no folder beside a block that another folder shows. Each is made again one time: the two texts of the copies in `stamp_9001` changed. No other stamp moves.
 
 **Considered and dropped:**
 

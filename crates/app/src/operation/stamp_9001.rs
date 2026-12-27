@@ -8,7 +8,8 @@
 //! where a kind states none. A fine bore shifts off the wall by a rapid at the
 //! bottom of its hole, so it is always salted. A 3+2 op is measured along its tool axis, as
 //! generate measures it. The law reads the tip lower by the excess of a coarse
-//! model, and so does this rule. An op whose heights, tool or stock can not be read is
+//! model, and so does this rule. A round stock is read to its true circle (#9258),
+//! so an op on one reads Stale once more. An op whose heights, tool or stock can not be read is
 //! salted. The modes that the law does not read keep their stamp.
 //! Provenance: our own staleness design (`stamp`, the #3704 law, the #8825
 //! pattern); no vendor material.
@@ -18,15 +19,21 @@ use std::hash::Hasher;
 use flecs_ecs::prelude::World;
 
 use super::{OpParams, SrcRef};
-use crate::geometry::Point3;
+use crate::geometry::{Point3, Triangle};
 use crate::verify::Mode;
 
 /// Whether this op can hold a rapid that #9001 judges.
-fn applies(world: &World, tool_name: &str, setup: Option<&str>, src: &SrcRef, params: &OpParams) -> bool {
+fn applies(world: &World, tool_name: &str, setup: Option<&str>, src: &SrcRef, params: &OpParams, round: Option<&[Triangle]>) -> bool {
     if matches!(params.kind().info().mode, Mode::Undercut | Mode::Radial | Mode::Rotary | Mode::Revolve) {
         return false;
     }
     let reach = first_wide(world, tool_name).zip(lowest_and_top(world, setup, src, params));
+    // The true top of a round that does not stand upright is over its mesh.
+    let along = params.tilt().and_then(|t| t.frame());
+    let reach = reach.map(|(above, (low, top))| {
+        let z = |p: Point3| along.as_ref().map_or(p.z, |f| f.z_local(p) + f.origin.z);
+        (above, (low, round.into_iter().flatten().flat_map(|t| [t.a, t.b, t.c]).map(z).fold(top, f64::max)))
+    });
     // A number that is not finite proves nothing: salted.
     let excess = super::material::judged_excess(world, setup, src).max(0.0);
     !reach.is_some_and(|(above, (low, top))| low - excess + above >= top)
@@ -48,7 +55,7 @@ fn first_wide(world: &World, tool_name: &str) -> Option<f64> {
 
 /// The lowest height that a rapid's tip can have, and the highest that the
 /// stock or the part stands, both along the op's tool axis.
-fn lowest_and_top(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams) -> Option<(f64, f64)> {
+pub(super) fn lowest_and_top(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams) -> Option<(f64, f64)> {
     let frame = match params.tilt() {
         Some(t) => Some(t.frame()?),
         None => None,
@@ -84,6 +91,20 @@ fn write_copies(world: &World, op_name: &str, setup: Option<&str>, places: &[[f6
     copies
 }
 
+/// #9280: the blocks that only another folder ahead shows. An operation in no folder is read beside them too, so it takes the program
+/// ahead into its stamp as a member does (`copies`: [`write_copies`] did it). The law reads no path of a rotary or a lathe kind there.
+fn write_shown(world: &World, op_name: &str, setup: Option<&str>, (params, others): (&OpParams, &Result<Vec<[f64; 3]>, String>), copies: bool, h: &mut std::hash::DefaultHasher) {
+    if skip_salt() || *others == Ok(Vec::new()) || matches!(params.kind().info().mode, Mode::Radial | Mode::Rotary | Mode::Revolve) {
+        return;
+    }
+    // #9342 changed the text: a verdict from before did not read the shank and the holder on a feed beside such a block.
+    h.write(b"feeds-beside-blocks-of-other-folders-9342");
+    others.iter().flatten().flatten().for_each(|v| h.write_u64(v.to_bits()));
+    if !copies {
+        crate::rest::write_ahead(world, op_name, setup, h);
+    }
+}
+
 /// Write the salt into `h` where [`applies`] holds.
 pub(in crate::operation) fn write(
     world: &World,
@@ -95,11 +116,23 @@ pub(in crate::operation) fn write(
 ) {
     let places = crate::rest::places(world, op_name);
     let copies = write_copies(world, op_name, setup, &places, h);
-    super::stamp_9347::write(world, tool_name, params, copies, h); // #9347: a feed straight down of a tool that does not cut at its centre
-    if !skip_salt() && applies(world, tool_name, setup, src, params) {
+    let others = crate::rest::places_of_others(world, op_name, setup);
+    write_shown(world, op_name, setup, (params, &others), copies, h);
+    // #9347: a feed straight down of a tool that does not cut at its centre. It is read at each copy, and beside a block of another folder.
+    super::stamp_9347::write(world, tool_name, params, copies || others != Ok(Vec::new()), h);
+    let round = super::round_cover::of(world, setup, src);
+    if !skip_salt() && applies(world, tool_name, setup, src, params, round.as_deref()) {
         // #9049 changed the text: a verdict of the law before it can miss a
         // contact at the corner of a cell.
         h.write(b"rapid-stack-standing-stock-9049");
+        // #9350: a verdict before it can miss metal between two slices.
+        if !skip_shadow() && !super::prism_stock::along_the_tool(world, setup, params) {
+            h.write(b"rapid-stack-each-facet-9350");
+        }
+        // #9258: a verdict on a round before it can miss metal past the mesh.
+        if round.is_some() && !skip_round() {
+            h.write(b"rapid-stack-true-round-9258");
+        }
         // #9212: the stock is read as each copy of a pattern folder has it.
         if copies {
             places.iter().flatten().for_each(|v| h.write_u64(v.to_bits()));
@@ -111,6 +144,10 @@ pub(in crate::operation) fn write(
 thread_local! {
     /// Test seam: digest as a document saved before the salt did.
     static SKIP_RAPID_STACK_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The same for the salt of #9258 alone.
+    static SKIP_ROUND_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The same for the word of #9350 alone.
+    static SKIP_SHADOW_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 #[cfg(test)]
@@ -118,8 +155,28 @@ fn skip_salt() -> bool {
     SKIP_RAPID_STACK_SALT.with(std::cell::Cell::get)
 }
 
+#[cfg(test)]
+fn skip_round() -> bool {
+    SKIP_ROUND_SALT.with(std::cell::Cell::get)
+}
+
+#[cfg(not(test))]
+const fn skip_round() -> bool {
+    false
+}
+
 #[cfg(not(test))]
 const fn skip_salt() -> bool {
+    false
+}
+
+#[cfg(test)]
+fn skip_shadow() -> bool {
+    SKIP_SHADOW_SALT.with(std::cell::Cell::get)
+}
+
+#[cfg(not(test))]
+const fn skip_shadow() -> bool {
     false
 }
 
@@ -284,6 +341,27 @@ mod tests {
         }
     }
 
+    /// #9258: a path from before the law read the true round reads Stale one
+    /// time on a round, and keeps its stamp on a box and over the top.
+    #[test]
+    fn a_round_reads_stale_once_more_and_a_box_does_not() {
+        let round = world(19.0);
+        let shape = StockShape::Cylinder { diameter: 80.0, height: 30.0 };
+        History::default().execute(&round, SetStock::new(&round, shape, Location::default()).expect("stock"));
+        let moved = |w: &World, p: &OpParams| {
+            let stamp = |before: bool| {
+                SKIP_ROUND_SALT.with(|c| c.set(before));
+                let s = current_stamp(w, "EM8", &SrcRef::Stock, p, "Op", None).expect("digest");
+                SKIP_ROUND_SALT.with(|c| c.set(false));
+                s
+            };
+            stamp(true) != stamp(false)
+        };
+        assert!(moved(&round, &face(10.0, None)), "a round: stale");
+        assert!(!moved(&round, &face(11.0, None)), "the shank starts at the top of the round: kept");
+        assert!(!moved(&world(19.0), &face(10.0, None)), "a box: kept");
+    }
+
     /// #9281: an operation in no folder writes nothing for its copies, and one in a folder does.
     #[test]
     fn only_a_member_of_a_folder_with_copies_writes_them() {
@@ -303,6 +381,67 @@ mod tests {
             copies
         };
         assert!(wrote("In") && !wrote("Out") && !wrote("no such operation"));
+    }
+
+    /// #9342: beside a block that only another folder shows, a verdict from before did not read a feed. Its text is not written again.
+    #[test]
+    fn a_path_in_no_folder_beside_a_block_of_another_folder_reads_stale_once_more() {
+        use crate::commands::{CreateOperation, CreatePatternFolder};
+        use crate::schema::PatternKind;
+        let w = world(19.0);
+        let mut h = History::default();
+        // A folder after "Out" shows its block with no path of its own.
+        for name in ["Out", "In"] {
+            h.execute(&w, CreateOperation::new(&w, name, "EM8", SrcRef::Stock, face(11.0, None)).expect("operation"));
+        }
+        let shown = |others: &Result<Vec<[f64; 3]>, String>| {
+            let mut d = std::hash::DefaultHasher::new();
+            write_shown(&w, "Out", None, (&face(11.0, None), others), false, &mut d);
+            d.finish()
+        };
+        let none = std::hash::DefaultHasher::new().finish();
+        assert_eq!(shown(&crate::rest::places_of_others(&w, "Out", None)), none, "no folder: kept");
+        let kind = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 90.0 };
+        h.execute(&w, CreatePatternFolder::new(&w, &kind, Default::default(), &["In".to_owned()]).expect("folder"));
+        let others = crate::rest::places_of_others(&w, "Out", None);
+        let mut before = std::hash::DefaultHasher::new();
+        before.write(b"blocks-of-other-folders-9280");
+        others.iter().flatten().flatten().for_each(|v| before.write_u64(v.to_bits()));
+        crate::rest::write_ahead(&w, "Out", None, &mut before);
+        assert!(shown(&others) != none && shown(&others) != before.finish(), "stale");
+    }
+
+    /// #9350: a path on a stock that leans to the tool reads Stale one time. An
+    /// upright box or round keeps its stamp, and so does a path over the top.
+    #[test]
+    fn a_stock_that_leans_to_the_tool_reads_stale_once_more() {
+        let moved = |w: &World, p: &OpParams| {
+            let stamp = |before: bool| {
+                SKIP_SHADOW_SALT.with(|c| c.set(before));
+                let s = current_stamp(w, "EM8", &SrcRef::Stock, p, "Op", None).expect("digest");
+                SKIP_SHADOW_SALT.with(|c| c.set(false));
+                s
+            };
+            stamp(true) != stamp(false)
+        };
+        let with = |shape: StockShape, about_x: f64| {
+            let w = world(19.0);
+            let (s, c) = (about_x.to_radians() * 0.5).sin_cos();
+            let at = Location { rot: [s, 0.0, 0.0, c], ..Location::default() };
+            History::default().execute(&w, SetStock::new(&w, shape, at).expect("stock"));
+            w
+        };
+        let (cube, round) = (StockShape::Box { dx: 80.0, dy: 60.0, dz: 60.0 }, StockShape::Cylinder { diameter: 60.0, height: 60.0 });
+        let lean = |a_deg: f64| Some(Tilt { basis_version: 1, a_deg, b_deg: 0.0, origin: [0.0; 3] });
+        let low = |tilt| face(-10.0, tilt);
+        assert!(moved(&with(cube.clone(), 45.0), &low(None)), "a block on its edge: stale");
+        assert!(moved(&with(cube.clone(), 10.0), &low(None)), "a block that leans: stale");
+        assert!(moved(&with(round.clone(), 90.0), &low(None)), "a round that lies: stale");
+        assert!(moved(&with(cube.clone(), 0.0), &low(lean(45.0))), "an upright block in a leaning plane: stale");
+        assert!(!moved(&with(cube.clone(), 0.0), &low(None)), "an upright block: kept");
+        assert!(!moved(&with(cube.clone(), 0.0), &low(lean(90.0))), "seen square from its side: kept");
+        assert!(!moved(&with(round, 0.0), &low(None)), "an upright round: kept");
+        assert!(!moved(&with(cube, 45.0), &face(60.0, None)), "over the top: kept");
     }
 
     /// A side plane reads the block's own height along the tool: 50 mm of

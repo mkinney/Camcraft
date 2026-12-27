@@ -5,6 +5,7 @@
 //! of the stock is read at each copy: first against the solids that stand there, and where they do not clear it, against the grid of
 //! [`super::rapid_copies`], less what the program cut there before this copy and less the own cuts of the path.
 //!
+//! - A block that only an operation of another folder shows is read too, also for a path in no folder (#9280).
 //! - It only adds findings, after the acquittals: those read the solid of the first place.
 //! - The block of the first place is not read again: the laws there have done it, on the highest stock of all copies.
 //! - What cannot be read holds each such feed.
@@ -16,15 +17,15 @@ use crate::geometry::Triangle;
 use crate::stock_sim::Columns;
 use crate::verify::{self, FeedsThere, VerifyContext, Warning};
 
-use super::rapid_copies::{AtCopies, V, past_the_first, side};
+use super::rapid_copies::{AtCopies, SHOWN, V, past_the_first, side, whose};
 
-/// How each note of this reading goes on after the number of its copy.
-const SAID: &str = " of the pattern folder: the shank or the holder goes into the stock there on a feed";
+/// How each note of this reading goes on after the name of its copy ([`whose`]).
+const SAID: &str = ": the shank or the holder goes into the stock there on a feed";
 const UNREAD: &str = "the stock at the copies of the pattern folder cannot be read, so each feed with the shank or the holder under the stock top is held";
 
 /// The note of this reading on a path, for the text of the refusal.
 pub(super) fn copy_said(notes: &[String]) -> Option<&str> {
-    notes.iter().map(String::as_str).find(|n| n.starts_with(UNREAD) || n.starts_with("copy ") && n.contains(SAID))
+    notes.iter().map(String::as_str).find(|n| n.starts_with(UNREAD) || (n.starts_with("copy ") || n.starts_with(SHOWN)) && n.contains(SAID))
 }
 
 /// Name each feed whose shank or holder goes into stock at a copy. The note names the first such copy. `first` is the stock of the
@@ -84,7 +85,7 @@ pub(super) fn judge(
         };
         let hit = reader.hits(&struck, &Columns::of_grid(&grid));
         if !hit.is_empty() && said.is_none() {
-            said = Some(format!("copy {n}{SAID} - use a longer tool or a thinner holder, or cut that stock ahead at each copy"));
+            said = Some(format!("{}{SAID} - use a longer tool or a thinner holder, or cut that stock ahead at each copy", whose(places, *n, *at)));
         }
         open.retain(|i| !hit.contains(i));
         warns.extend(hit.into_iter().map(named));

@@ -9,7 +9,7 @@ use flecs_ecs::prelude::World;
 
 use super::across::{Chain, carried_body};
 use super::copies::{Seen, V, reach};
-use super::plate::Plate;
+use super::plate::{Plate, Rect};
 use super::stock_state::{self, Keyed, Source};
 use super::{PriorPlan, atoms, nose_tips, setup_sure, sweep};
 use crate::cl::Move;
@@ -66,7 +66,7 @@ impl PriorPlan {
             let mut highest: Option<Dexel> = None;
             for copy in &self.copies {
                 camcraft_motion::cancel::check_inner().map_err(|e| e.to_string())?;
-                let dex = on_plate(copy.read(reading)?, copy.plate);
+                let dex = on_plate(copy.read(reading)?, copy.plate.as_ref())?;
                 match &mut highest {
                     Some(all) => all.raise_to(&dex)?,
                     None => highest = Some(dex),
@@ -171,30 +171,38 @@ fn lowest(moves: &[Move]) -> f64 {
     moves.iter().map(|m| if m.arc.as_ref().is_none_or(|a| a.plane.is_xy()) { m.from.z.min(m.to.z) } else { f64::NEG_INFINITY }).fold(f64::INFINITY, f64::min)
 }
 
-/// `dex` without what stands past the edge of the plate of its copy.
-fn on_plate(mut dex: Dexel, plate: Option<Plate>) -> Dexel {
-    if let Some([x0, x1, y0, y1]) = plate.map(|p| inside(&p, dex.cell)) {
+/// `dex` without what stands past the edge of the plate of its copy, where no block of another copy stands (#9270).
+fn on_plate(dex: Dexel, plate: Option<&Plate>) -> Result<Dexel, String> {
+    let boxes = plate.map(|p| inside(p, dex.cell)).unwrap_or_default();
+    let part = |mut dex: Dexel, [x0, x1, y0, y1]: Rect| {
         dex.keep_columns(|x| x > x0 && x < x1, |y| y > y0 && y < y1);
+        dex
+    };
+    match boxes[..] {
+        [] => Ok(dex),
+        [one] => Ok(part(dex, one)),
+        [first, ref beside @ ..] => beside.iter().try_fold(part(dex.clone(), first), |mut all, b| {
+            all.raise_to(&part(dex.clone(), *b))?;
+            Ok(all)
+        }),
     }
-    dex
 }
 
-/// Where the centre of a cell stands that the shared part of the plate reaches.
-fn inside(plate: &Plate, cell: f64) -> [f64; 4] {
-    let (x0, x1, y0, y1) = plate.shared();
+/// Where the centre of a cell stands that a part of the plate reaches.
+fn inside(plate: &Plate, cell: f64) -> Vec<Rect> {
     let h = 0.5 * cell + SAME;
-    [x0 - h, x1 + h, y0 - h, y1 + h]
+    plate.parts().iter().map(|&[x0, x1, y0, y1]| [x0 - h, x1 + h, y0 - h, y1 + h]).collect()
 }
 
-/// The body that enters the setup as each copy has it, on one lattice; none when no setup is crossed.
-pub(super) fn body_of_copies(world: &World, common: &Chain, seen: &[Seen], tool_r: f64) -> Result<Option<Dexel>, String> {
+/// The body that enters the setup as each copy has it, on one lattice, and the least radius that sets the lattice; none when no setup is crossed.
+pub(super) fn body_of_copies(world: &World, common: &Chain, seen: &[Seen], tool_r: f64) -> Result<Option<(Dexel, f64)>, String> {
     if !common.crosses() {
         return Ok(None);
     }
     let min_r = seen.iter().map(|(chain, _)| chain).chain([common]).flat_map(Chain::ops).filter(|a| a.cut).map(|a| a.radius).filter(|r| *r > 0.0).fold(tool_r, f64::min);
     let mut all: Option<Dexel> = None;
     for (chain, plate) in seen {
-        let dex = on_plate(carried_body(world, chain, min_r, false)?.dex.clone(), *plate);
+        let dex = on_plate(carried_body(world, chain, min_r, false)?.dex.clone(), plate.as_ref())?;
         match &mut all {
             Some(all) => all.raise_to(&dex)?,
             None => all = Some(dex),
@@ -202,5 +210,5 @@ pub(super) fn body_of_copies(world: &World, common: &Chain, seen: &[Seen], tool_
     }
     let mut body = carried_body(world, common, min_r, false)?.dex.clone();
     all.iter().try_for_each(|all| body.lower_to(all))?;
-    Ok(Some(body))
+    Ok(Some((body, min_r)))
 }

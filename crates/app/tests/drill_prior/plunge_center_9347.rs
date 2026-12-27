@@ -10,6 +10,10 @@ use camcraft_app::schema::{Location, PatternKind, PatternOrder};
 
 use super::*;
 
+// #9367: beside a block that only another folder shows.
+#[path = "plunge_of_others_9367.rs"]
+mod of_others;
+
 const BACK: [f64; 3] = [0.0, -1.0, 0.0];
 /// Where the seed contour goes down, from the middle of the coupon.
 const DOWN: [f64; 2] = [18.292, -7.058];
@@ -65,6 +69,12 @@ fn put_in_folder(d: &mut Doc, members: &[&str], (dir, count, spacing): Row, orde
         d.history.execute(w, SetPatternInstanceEnabled::new(w, &key, *n, false).expect("copy"));
     }
     members.iter().for_each(|m| d.generate(m));
+}
+
+/// The folder of "Op" can show a block to the slot ahead of it, so that one is made again (#9299).
+fn after_a_later_folder(d: &mut Doc) {
+    d.generate("Slot");
+    assert!(d.fresh("Op"), "the slot is as it was");
 }
 
 /// `None`: "Op" has no finding and the program posts. Else its plunge is the one finding, and this is the refusal.
@@ -165,6 +175,7 @@ fn a_copy_where_the_stock_is_cut_down_ahead_posts() {
         }
         d.add("Op", "Flat", on_coupon(), contour());
         put_in_folder(&mut d, &["Op"], (BACK, 2, 75.0), PatternOrder::ByTool, &[]);
+        after_a_later_folder(&mut d);
         assert_eq!(held(&d).is_some(), stands, "the slot at Y{y}, folder {folder}");
     }
 }

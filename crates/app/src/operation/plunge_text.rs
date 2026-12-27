@@ -31,7 +31,8 @@ pub fn plunge_named(w: &Warning, op: &Operation, path: &Toolpath) -> String {
     };
     // #9347: the place above is the one of the first copy; the note has the copy where the stock stands.
     if let Some(copy) = super::plunge_copies::copy_said(&path.notes) {
-        return format!("{named} at the first place; {copy}");
+        let place = if copy.starts_with(super::rapid_copies::SHOWN) { "" } else { " at the first place" };
+        return format!("{named}{place}; {copy}");
     }
     // #7469 review: the law convicts only a straight axial feed descent.
     // A Helix orbits and a Ramp leans, so a convicted move is never the

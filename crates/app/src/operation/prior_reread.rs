@@ -27,7 +27,11 @@ use super::ENTRY_CLEARANCE;
 /// not named. The rapid law, which holds the post, keeps its conviction -
 /// and so does the non-centre-cutting plunge of #7469, which holds it
 /// too: an unjudged plunge over carried stock is never clean.
-pub(super) fn acquit_dives(path: &Toolpath, prior: &mut PriorCell, tool_r: f64, zone: Option<verify::MissedZone<'_>>, warns: &mut Vec<Warning>) {
+///
+/// #9289: beside a `round` stock a dive is read wider where its contact is
+/// thinner than a cell ([`verify::RoundStock::acquit_by_prior`]), and so beside
+/// a `bar` that lies on its side (#9335).
+pub(super) fn acquit_dives(path: &Toolpath, prior: &mut PriorCell, tool_r: f64, (round, bar): (Option<verify::RoundStock<'_>>, Option<verify::RoundBar>), zone: Option<verify::MissedZone<'_>>, warns: &mut Vec<Warning>) {
     if !warns
         .iter()
         .any(|w| matches!(w, Warning::RapidInStock { .. } | Warning::PlungeTooDeep { .. } | Warning::CenterCutPlunge { .. }))
@@ -36,7 +40,11 @@ pub(super) fn acquit_dives(path: &Toolpath, prior: &mut PriorCell, tool_r: f64, 
     }
     if let Some(dex) = prior.sure() {
         let prior = Columns::of_grid(dex);
-        verify::acquit_by_prior(path, &prior, tool_r, Z_TOL, warns);
+        match (round, bar) {
+            (Some(round), _) => round.acquit_by_prior(path, &prior, tool_r, Z_TOL, warns),
+            (None, Some(bar)) => bar.acquit_by_prior(path, &prior, tool_r, Z_TOL, warns),
+            (None, None) => verify::acquit_by_prior(path, &prior, tool_r, Z_TOL, warns),
+        }
         verify::acquit_plunge_by_prior(path, &prior, tool_r, Z_TOL, warns);
         verify::acquit_center_cut_by_prior(path, &prior, tool_r, Z_TOL, zone, warns);
         return;
