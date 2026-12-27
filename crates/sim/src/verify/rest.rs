@@ -367,6 +367,8 @@ impl<'c, 'a> Rest<'c, 'a> {
         self.index.near(q, from).filter_map(|k| self.cut.get(k))
     }
 
+    pub(super) fn near_capsule(&self, a: Point2, b: Point2, d: f64) -> Vec<usize> { self.index.near_capsule(a, b, d) }
+
     /// Whether chord `c` cleared q's column: within the tool radius, and
     /// (model-driven) on a plane whose section leaves q open.
     pub(super) fn clears(&self, c: &Cut, q: Point2) -> bool {

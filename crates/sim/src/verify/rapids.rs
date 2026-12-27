@@ -48,6 +48,9 @@
 //! thinned to fit - it fails closed and is convicted, a refusal with a
 //! name rather than a silent pass.
 //!
+//! Refined (#9318): a rapid that this march passes is read once more by
+//! [`super::rapids_capsule`], which finds a core thinner than a ring spacing.
+//!
 //! A round stock (#9289): its mesh stands inside the true circle at the
 //! middle of each side, so a sample there is in stock too
 //! ([`super::round_stock`]). The nearest point of a circle is known, so the
@@ -182,9 +185,11 @@ pub(super) fn rapids_in_stock(
                         })
                     })
                 });
-            let bad = marched || rest.hidden_along(a, b, low, d, i);
-            if rest.law_failed() {
-                return;
+            let bad = marched
+                || (!above && super::rapids_capsule::uncut_in_capsule(rest, cutter, a, b, low, d, i))
+                || (!crate::stop::cut_short() && rest.hidden_along(a, b, low, d, i));
+            if rest.law_failed() || crate::stop::cut_short() {
+                return; // #9318: a read that the job's stop ended is no verdict
             }
             if !bad {
                 continue;
