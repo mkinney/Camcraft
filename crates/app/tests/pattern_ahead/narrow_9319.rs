@@ -7,6 +7,9 @@ use camcraft_app::setup_stock::StockSource;
 
 use super::*;
 
+#[path = "two_parts_9270.rs"]
+mod two_parts;
+
 /// The block from X-12 to X28. With `trim` Setup1 cuts X13 to X28 away through the whole height, so a part of 25 is left. Setup2 takes
 /// that stock.
 fn narrowed(trim: bool) -> (World, History) {

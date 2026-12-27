@@ -8,6 +8,9 @@ use camcraft_app::schema::PatternKind;
 
 use super::*;
 
+#[path = "two_blocks_9270.rs"]
+mod two_blocks;
+
 /// The hop of `d` at `holes` in a folder with a second copy at `by`, and the copy `off`.
 fn folder(d: Doc, holes: [Hole; 2], by: Hole, off: Option<u32>) -> Doc {
     let kind = PatternKind::Linear { dir: [by.0, by.1, 0.0], count: 2, spacing: by.0.hypot(by.1) };
