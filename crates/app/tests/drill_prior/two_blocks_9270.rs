@@ -13,6 +13,8 @@ use super::*;
 mod block_of_others;
 #[path = "block_of_later_9299.rs"]
 mod block_of_later;
+#[path = "block_of_later_setup_9356.rs"]
+mod block_of_later_setup;
 
 /// A block of 100 x 40 x 30. "Slot" and "Drill1" have a folder each, with 3 copies `apart` along Y-. Copy 3 is as far away as the
 /// block is wide, so it has a block of its own, and copy 2 stands between the two.
