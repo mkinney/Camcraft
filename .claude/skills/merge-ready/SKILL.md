@@ -462,8 +462,10 @@ gh pr merge <train PR> --merge --match-head-commit <train head> --delete-branch
 gh pr view <N> --json state,closingIssuesReferences
 ```
 
-- No suite runs on a train. Do not start a gate for it. A safety train
-  gets only the rows of AGENTS.md **Train check**, row 4.
+- One suite run is made on a train: `cargo xtask gate quick --wide --base
+  origin/main` on its head, before the merge (AGENTS.md **Wide run**). Do
+  not start a different gate for it. A safety train also gets the rows of
+  AGENTS.md **Train check**, row 4.
 - The train body has one `BREAKING CHANGE:` line for each breaking rider
   (AGENTS.md **Train build**).
 - Breaking, `.github/` and process PRs can ride (AGENTS.md **Train
@@ -536,7 +538,9 @@ merge, and the report says which one.
    names it). For class DELTA, the delta review shows on the final head
    the runs that AGENTS.md "Heavy lanes at review" gives class DELTA. A `P1` PR also has two counted reviews by different agents on that
    head, and its targeted heavy step where AGENTS.md "Heavy lanes at
-   review" gives it one.
+   review" gives it one. Each PR that merges outside a train also has a
+   green record of the **Wide run** on its final head (AGENTS.md **Wide
+   run**).
 5. Its kind can merge now (AGENTS.md **When PRs merge**), and it is not one
    of the maintainer's merges of step 3. Where step 3 permits a merge with
    his `Maintainer:` line, that line for this head is on the PR. A merge

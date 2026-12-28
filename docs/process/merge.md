@@ -123,7 +123,8 @@ skill and this layer disagree, this layer is correct.
      two counted reviews by different agents on that head, and its targeted
      heavy step where "Heavy lanes at review" gives it one (**Review
      tier**). A gate of **Quick gate takeover** counts as the author's
-     quick gate.
+     quick gate. Each PR that merges to `main` outside a train also has a
+     green **Wide run** on its final head.
   5. Its kind can merge now (**When PRs merge**). These merges wait:
      - A PR with a new dependency, a `build.rs`, a `.cargo/` directory at
        any depth, a toolchain file or a scripts change carries
@@ -378,7 +379,8 @@ skill and this layer disagree, this layer is correct.
   does not ride, a wave 2 PR, and each PR when no train can be built,
   merge one by one, as **Merge batches are small** and **Refresh only at
   merge time** say.
-  - No test suite runs on a train. Each rider has its counted review, and
+  - One **Wide run** is made on the head of each train, before the merge.
+    No other suite runs on a train: each rider has its counted review, and
     the post-merge run tests the train on `main`.
   - A train gives a rider no right. Each rule of "Merge law" stays for each
     rider, and a merge that waits for the maintainer stays his.
@@ -439,6 +441,25 @@ skill and this layer disagree, this layer is correct.
     rider moves after the build, the train does not merge (**Train
     merge**). If it moves after the last read, the new commits are class
     NEW CODE on that PR, and the PR stays open after the train merge.
+- **Wide run** (#3557). It is `cargo xtask gate quick --wide --base
+  origin/main` (**Wide plan**), one time, on the exact head of the train.
+  - The builder of the train runs it, or orders an agent to run it, on a
+    free runner or host (**The host decides its builds**).
+  - Each PR that merges to `main` outside a train gets the same run on its
+    final head, before its merge: one by one, in a batch, or a breaking PR
+    alone, of each level. Its author runs it, or the agent of a **Quick
+    gate takeover**, or an agent that the merger orders. A later head
+    needs a new run.
+  - When the plan of the quick gate on that exact head has no `NOT RUN`
+    line, the two plans are the same. Then the green quick gate record of
+    that head is the record of the Wide run.
+  - Its record is a comment on the train PR, or on the PR that merges
+    outside a train: the full head sha, the table of the steps and the `Agent:`
+    line. It is not a review.
+  - A red step stops the merge. The rider that caused it leaves the train,
+    and the builder builds a new train, as for a finding of the **Train
+    check**. A new train gets a new run.
+  - The post-merge run does not change.
 - **Train check.** One agent checks the train PR. It did not build the
   train, and it wrote no commit of a rider. It holds a review slot of the
   train PR (**Review slots**). The check is the counted review of the train
@@ -461,6 +482,8 @@ skill and this layer disagree, this layer is correct.
      and the targeted heavy step of each `P1` rider that "Heavy lanes at
      review" gives one. Each step runs one time, on the train head. The
      named mutation stays in the review of each rider.
+  5. The record of the **Wide run** on the train head, green. The agent
+     reads it and does not run it again.
   - The check runs no other test. "Not run" is never a pass for a row.
   - A finding against a rider is a change request on that PR (**An open
     change request wins**). The builder builds a new train without it.
