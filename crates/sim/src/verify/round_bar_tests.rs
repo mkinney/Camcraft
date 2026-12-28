@@ -1,11 +1,10 @@
 //! Tests of [`super::RoundBar`] (#9335). Provenance: our own synthetic bars.
 
 use super::*;
-use crate::cl::{Move, MoveKind};
+use crate::cl::{Move, MoveKind, Toolpath};
 use crate::geo2d::{Loop, Region};
 use crate::geometry::{cube, cylinder, quat_from_axis_angle, quat_mul, transform_point};
-use crate::stock_sim::Dexel;
-use crate::verify::{Mode, ToolGeom, VerifyContext, acquit_traverses_by_solids, verify};
+use crate::verify::{Mode, ToolGeom, VerifyContext, Warning, acquit_traverses_by_solids, verify};
 
 /// The mesh of a bar 120 mm long that leaves the origin of its axis at (5, -3, 40),
 /// turned by `spin` about its axis, laid by `lean` degrees from upright, and then
@@ -139,82 +138,6 @@ fn the_solid_holds_the_bar() {
         assert!(held(bar.start.z), "lean {lean}: in the bar");
         assert!(!held(bar.top() + 0.01), "lean {lean}: over the bar");
     }
-}
-
-/// A dive re-read on the grid of the cuts ahead: held where they left the bar
-/// uncut, under the axis and over it, and clear in a wide channel or a bore.
-#[test]
-fn the_cuts_ahead_clear_a_dive_only_where_they_cut() {
-    // The grid has its axis at Z0, along +X from X0.
-    let bar = RoundBar { start: Point3::ZERO, axis: Point3::new(1.0, 0.0, 0.0), length: 120.0, radius: 50.0 };
-    let held = |y: f64, z: f64, cut: Option<(f64, f64)>| {
-        let mut grid = Dexel::laid_cylinder(100.0, 120.0, true, 0.4).expect("grid");
-        if let Some((half, r)) = cut {
-            grid.cut_chord(Point3::new(60.0 - half, y, -60.0), Point3::new(60.0 + half, y, -60.0), r);
-        }
-        let path = Toolpath { moves: vec![Move::new(MoveKind::Rapid, Point3::new(60.0, y, 80.0), Point3::new(60.0, y, z), None)], ..Toolpath::default() };
-        let mut warns = vec![Warning::RapidInStock { at: 0 }];
-        bar.acquit_by_prior(&path, &Columns::of_grid(&grid), 3.0, 1e-6, &mut warns);
-        !warns.is_empty()
-    };
-    for side in [-1.0, 1.0] {
-        for (z, half) in [(-5.0, 50.0), (0.0, 50.0), (30.0, 40.0), (48.0, 14.0)] {
-            for deep in [0.02, 0.1, 0.3] {
-                let y = side * (half + 3.0 - deep);
-                assert!(held(y, z, None), "Z{z}, {deep} mm in it, uncut");
-                assert!(!held(y, z, Some((20.0, 4.2))), "Z{z}, {deep} mm in it, in a wide channel");
-            }
-        }
-        assert!(!held(side * 20.0, 10.0, Some((0.0, 3.0))), "down a bore of the tool's radius");
-    }
-    // A wide channel that is open at the end of the bar clears a dive there too.
-    let mut grid = Dexel::laid_cylinder(100.0, 120.0, true, 0.4).expect("grid");
-    grid.cut_chord(Point3::new(-20.0, 20.0, -60.0), Point3::new(20.0, 20.0, -60.0), 4.2);
-    for x in [-2.75, 0.2] {
-        let path = Toolpath { moves: vec![Move::new(MoveKind::Rapid, Point3::new(x, 20.0, 80.0), Point3::new(x, 20.0, 10.0), None)], ..Toolpath::default() };
-        let mut warns = vec![Warning::RapidInStock { at: 0 }];
-        bar.acquit_by_prior(&path, &Columns::of_grid(&grid), 3.0, 1e-6, &mut warns);
-        assert!(warns.is_empty(), "X{x}, in a wide channel at the end");
-    }
-}
-
-/// No dive into an uncut bar is cleared, at each place along it: past an end face,
-/// on it, one cell in from it, and in the middle. The metal under the tool is the
-/// exact round at the point of the disc that is nearest to the axis. The second
-/// length ends in a part of a cell.
-#[test]
-fn an_uncut_bar_clears_no_dive_at_its_ends() {
-    no_dive_is_cleared_in_an_uncut_bar(120.0);
-    no_dive_is_cleared_in_an_uncut_bar(120.15);
-}
-
-fn no_dive_is_cleared_in_an_uncut_bar(length: f64) {
-    let bar = RoundBar { start: Point3::ZERO, axis: Point3::new(1.0, 0.0, 0.0), length, radius: 50.0 };
-    let grid = Dexel::laid_cylinder(100.0, length, true, 0.4).expect("grid");
-    let prior = Columns::of_grid(&grid);
-    let r = 3.0;
-    let mut seen = 0;
-    for past in [2.95, 2.75, 2.5, 2.0, 1.0, 0.1, 0.0, -0.1, -0.5, -0.6, -3.0, -60.0] {
-        // How far the disc goes to the side where it meets the end face.
-        let reach = if past > 0.0 { f64::sqrt(r * r - past * past) } else { r };
-        for (x, k) in [-past, length + past].into_iter().flat_map(|x| (-52..=52).map(move |k| (x, k))) {
-            let y = f64::from(k);
-            let near = (y.abs() - reach).max(0.0);
-            if near >= 50.0 {
-                continue;
-            }
-            let top = f64::sqrt(2500.0 - near * near);
-            for deep in [0.05, 0.2, 0.42, 1.0, 2.1, 5.0] {
-                let z = top - deep;
-                let path = Toolpath { moves: vec![Move::new(MoveKind::Rapid, Point3::new(x, y, 80.0), Point3::new(x, y, z), None)], ..Toolpath::default() };
-                let mut warns = vec![Warning::RapidInStock { at: 0 }];
-                bar.acquit_by_prior(&path, &prior, r, 1e-6, &mut warns);
-                assert!(!warns.is_empty(), "{length} mm long: cleared at X{x} Y{y} Z{z}, {deep} mm in it");
-                seen += 1;
-            }
-        }
-    }
-    assert!(seen > 10_000, "{seen} dives");
 }
 
 /// A round loop is not what the law needs: with the outline of the bar in the

@@ -139,6 +139,14 @@ impl<P: ProgramAhead> StockAtStart<P> {
         self.sure.read(self.ahead.as_ref(), self.yaw, P::sure)
     }
 
+    /// [`Self::sure`] with the program that cut it (#9581). The program is in the
+    /// setup frame, so there is none beside a yawed grid.
+    pub fn sure_and_ahead(&mut self) -> Option<(&Dexel, Option<&P>)> {
+        let ahead = self.ahead.as_ref();
+        let grid = self.sure.read(ahead, self.yaw, P::sure)?;
+        Some((grid, ahead.filter(|_| self.yaw.is_none())))
+    }
+
     /// The grid the operations ahead in this setup surely cut over the
     /// stock that entered it uncut ([`ProgramAhead::setup_sure`]), or
     /// `None` when nothing ahead has cut, or no such grid can be read.

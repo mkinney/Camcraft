@@ -66,6 +66,7 @@ pub use copy_gap::{CopyGap, copy_gap};
 pub(crate) mod credit;
 mod declared_over;
 mod declared_past;
+mod dive_places;
 mod highest;
 pub use declared_over::{DeclaredReach, declared_reach};
 pub(crate) use declared_past::{Past, carried_solids, declared_gaps, gaps_between, gaps_touched, stands_past};
