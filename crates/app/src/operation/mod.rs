@@ -351,6 +351,8 @@ mod standing_way; pub mod empty_block; // #9357: the note about a block that no 
 pub(crate) use carried_stock::READ_AS_OUTER_BOX;
 pub use carried_stock::{CARRIED_OUTSIDE_DECLARED, CARRIED_OUTSIDE_NOTED, DECLARED_GAPS_NOTED, DECLARED_OVER_NOTED, carried_problems};
 pub(crate) use drill_prior::reads_prior;
+// #9475 blocker: the post gate's ahead walk asks this per operation.
+pub(crate) use stamp_modules::stamp_9441::reads_ahead_of_own_setup;
 mod plunge_solid;
 mod predrilled_typed;
 pub use predrilled_typed::{TYPED_HOLE_NEEDS_ENTRY, TYPED_HOLE_NOT_CENTER_CUTTING, TYPED_HOLE_POCKET_ONLY, TYPED_HOLE_POSED};
