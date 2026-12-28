@@ -71,6 +71,9 @@ mod carried_round_9336;
 // #9365: a side of the carried stock that an earlier setup faced.
 #[path = "drill_prior/faced_side_9365.rs"]
 mod faced_side_9365;
+// #9392: the same, where cusps or a slope stand at that side.
+#[path = "drill_prior/cusped_side_9392.rs"]
+mod cusped_side_9392;
 // #9373: a low rapid through a rib of a carried model that no grid column shows.
 #[path = "drill_prior/carried_rib_9373.rs"]
 mod carried_rib_9373;
