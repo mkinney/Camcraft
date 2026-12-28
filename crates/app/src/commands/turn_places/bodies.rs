@@ -29,7 +29,7 @@ pub(super) fn is_workholding(world: &World, body: &str) -> bool {
 
 /// The part that the places of an operation belong to. The move of a body,
 /// the paste and the load all ask here, so a tag hides the part from none.
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(super) enum Part {
     One(String),
     /// Nothing shows which body it is: each tagged body that can be it.
@@ -298,17 +298,23 @@ pub(super) fn naming_sources(world: &World, op: &Operation) -> Vec<String> {
     from
 }
 
+/// The entities that the source of an operation names itself.
+pub(super) fn picked(op: &Operation) -> Vec<String> {
+    match &op.src {
+        SrcRef::Stock => Vec::new(),
+        SrcRef::Entity(n) => vec![n.clone()],
+        SrcRef::Selection(items) => items.iter().map(|i| i.entity.clone()).collect(),
+    }
+}
+
 /// Each entity that the operation cuts by its source. A DXF profile lies on
 /// the stock of the setup, so its stock is one too.
 fn sources(world: &World, op: &Operation) -> Vec<String> {
-    let mut names = match &op.src {
-        SrcRef::Stock => {
-            let (named, second) = standing_stocks(world, op.setup.as_deref());
-            std::iter::once(named).chain(second).collect()
-        }
-        SrcRef::Entity(n) => vec![n.clone()],
-        SrcRef::Selection(items) => items.iter().map(|i| i.entity.clone()).collect(),
-    };
+    let mut names = picked(op);
+    if op.src == SrcRef::Stock {
+        let (named, second) = standing_stocks(world, op.setup.as_deref());
+        names.extend(std::iter::once(named).chain(second));
+    }
     if !source_profiles(world, &op.src).is_empty() {
         names.push(crate::setup::stock_entity_name(world, op.setup.as_deref()));
     }
