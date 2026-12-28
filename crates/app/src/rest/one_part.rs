@@ -100,6 +100,10 @@ pub(crate) fn write_ahead(world: &World, name: &str, setup: Option<&str>, h: &mu
     if crate::operation::write_setup_stock(world, setup, h).is_none() {
         h.write(b"no stock to read");
     }
+    let behind = super::BehindClip::of(world, name, setup);
+    if !behind.is_empty() {
+        behind.write(world, places(world, name).into_iter().chain(super::places_of_others(world, name, setup).unwrap_or_default()), h);
+    }
     let Ok(chain) = chain_of(world, name, setup, false) else { return h.write(b"the program ahead is refused") };
     let placing = Placing::of_each(world, name);
     chain.term(world, h);

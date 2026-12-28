@@ -28,6 +28,10 @@ const LEAST_SIDES: usize = 16;
 /// The sides of [`RoundBar::solid`]. It stands 0.003 mm out of a 300 mm bar.
 const SOLID_SIDES: usize = 512;
 
+/// The points of [`RoundBar::rims`] on each end. The top between two of them is
+/// 0.0002 mm under that of a 300 mm bar.
+const RIM_POINTS: usize = 2048;
+
 /// An axis nearer to level (or to upright) than this is level (or upright).
 const LEVEL: f64 = 1e-9;
 
@@ -46,6 +50,12 @@ pub struct RoundBar {
 /// `p + d * t`.
 fn along(p: Point3, d: Point3, t: f64) -> Point3 {
     Point3::new(p.x + d.x * t, p.y + d.y * t, p.z + d.z * t)
+}
+
+/// Point `k` of `n` on the circle of radius `r` about `hub`, in the plane of `u` and `v`.
+fn rim_point(hub: Point3, (u, v): (Point3, Point3), r: f64, k: usize, n: usize) -> Point3 {
+    let (s, c) = (std::f64::consts::TAU * (k % n) as f64 / n as f64).sin_cos();
+    along(along(hub, u, r * c), v, r * s)
 }
 
 impl RoundBar {
@@ -91,6 +101,15 @@ impl RoundBar {
         };
         let round = radius.is_finite() && radius > tol && points().all(|p| is_hub(&p) || ring(p));
         round.then_some(Self { start, axis, length, radius })
+    }
+
+    /// The bar in another frame: `to` moves a point there and keeps each length.
+    #[must_use]
+    pub fn moved(&self, to: impl Fn(Point3) -> Point3) -> Self {
+        let start = to(self.start);
+        let run = to(along(self.start, self.axis, self.length)) - start;
+        let axis = Point3::new(run.x / self.length, run.y / self.length, run.z / self.length);
+        Self { start, axis, ..*self }
     }
 
     /// The size of the axis seen from +Z: 1 for a bar that lies, 0 for one that stands.
@@ -181,6 +200,28 @@ impl RoundBar {
     #[must_use]
     pub fn solid(&self) -> Vec<Triangle> {
         let far = self.radius / (std::f64::consts::PI / SOLID_SIDES as f64).cos();
+        let (u, v) = self.across();
+        let end = along(self.start, self.axis, self.length);
+        let at = |hub: Point3, k: usize| rim_point(hub, (u, v), far, k, SOLID_SIDES);
+        (0..SOLID_SIDES)
+            .flat_map(|k| {
+                let (a, b, c, d) = (at(self.start, k), at(self.start, k + 1), at(end, k + 1), at(end, k));
+                [Triangle::new(a, b, c), Triangle::new(a, c, d), Triangle::new(self.start, b, a), Triangle::new(end, d, c)]
+            })
+            .collect()
+    }
+
+    /// Points on the true round at the two ends of the bar: what a turn of the
+    /// work, or a tool from any side, meets as its highest metal (#9400).
+    #[must_use]
+    pub fn rims(&self) -> Vec<Point3> {
+        let across = self.across();
+        let end = along(self.start, self.axis, self.length);
+        [self.start, end].into_iter().flat_map(|hub| (0..RIM_POINTS).map(move |k| rim_point(hub, across, self.radius, k, RIM_POINTS))).collect()
+    }
+
+    /// Two directions of size 1 across the axis, square to each other.
+    fn across(&self) -> (Point3, Point3) {
         // The world axis that is farthest from the bar's own gives the frame.
         let (x, y, z) = (self.axis.x.abs(), self.axis.y.abs(), self.axis.z.abs());
         let other = if z <= x && z <= y {
@@ -193,18 +234,7 @@ impl RoundBar {
         let raw = self.axis.cross(other);
         let size = raw.dot(raw).sqrt();
         let u = Point3::new(raw.x / size, raw.y / size, raw.z / size);
-        let v = self.axis.cross(u);
-        let end = along(self.start, self.axis, self.length);
-        let at = |hub: Point3, k: usize| {
-            let (s, c) = (std::f64::consts::TAU * (k % SOLID_SIDES) as f64 / SOLID_SIDES as f64).sin_cos();
-            along(along(hub, u, far * c), v, far * s)
-        };
-        (0..SOLID_SIDES)
-            .flat_map(|k| {
-                let (a, b, c, d) = (at(self.start, k), at(self.start, k + 1), at(end, k + 1), at(end, k));
-                [Triangle::new(a, b, c), Triangle::new(a, c, d), Triangle::new(self.start, b, a), Triangle::new(end, d, c)]
-            })
-            .collect()
+        (u, self.axis.cross(u))
     }
 
     /// [`super::acquit_by_prior`] for a dive beside this bar, as

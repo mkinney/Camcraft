@@ -176,6 +176,11 @@ pub(super) fn blocks(world: &World, op_name: &str, into: &str) -> Vec<Block> {
     out
 }
 
+/// [`entered`] in the setup order of the document.
+pub(crate) fn first_entered(world: &World, op_name: &str) -> Option<usize> {
+    entered(world, op_name, &crate::setup::names(world))
+}
+
 /// Whether `setup` has a block of its own when the program runs no operation in it
 /// (#9357): its own stock was set there, or it is the first setup. A copy
 /// that nobody edited is no block of its own: the block that it was made of
@@ -186,7 +191,7 @@ fn is_set(world: &World, setup: &str) -> bool {
         && (setup_stock::previous(world, setup).is_none() || setup_stock::has_declared_stock(world, Some(setup)))
 }
 
-fn corners_of(b: &Aabb) -> [Point3; 8] {
+pub(crate) fn corners_of(b: &Aabb) -> [Point3; 8] {
     std::array::from_fn(|i| Point3::new([b.min.x, b.max.x][i & 1], [b.min.y, b.max.y][(i >> 1) & 1], [b.min.z, b.max.z][i >> 2]))
 }
 
@@ -214,7 +219,7 @@ fn left_of(world: &World, from: &str, into: &str, corners: [Point3; 8], clips: &
 
 /// The own block of `setup` when it fills the box round it: a box with its sides
 /// along the axes, or a model of one.
-pub(super) fn upright_box(world: &World, setup: &str) -> Option<Aabb> {
+pub(crate) fn upright_box(world: &World, setup: &str) -> Option<Aabb> {
     let e = crate::setup::stock_entity(world, Some(setup))?;
     let volume = match crate::model::stock_def_of(world, &e)? {
         StockShape::Box { dx, dy, dz } => dx * dy * dz,

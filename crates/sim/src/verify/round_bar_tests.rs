@@ -233,3 +233,20 @@ fn the_outline_and_the_bar_agree() {
     assert!(held(49.9, Some(bar)), "0.1 mm in the bar");
     assert!(!held(50.05, Some(bar)), "0.05 mm beside it");
 }
+
+/// #9400: the rims are on the true round, and a bar in another frame is the bar
+/// of the mesh in that frame.
+#[test]
+fn the_rims_reach_the_true_top_in_each_frame() {
+    for (spin, lean, yaw) in [(0.0, 90.0, 0.0), (5.625, 90.0, 30.0), (5.625, 0.0, 0.0), (3.0, 40.0, 70.0)] {
+        let facets = mesh(150.0, spin, lean, yaw);
+        let bar = RoundBar::of(&facets).expect("a bar");
+        let high = bar.rims().iter().map(|p| p.z).fold(f64::NEG_INFINITY, f64::max);
+        assert!((bar.top() - high).abs() < 5e-4 && high <= bar.top() + 1e-9, "{high} of {}", bar.top());
+        // A quarter turn about X, then a shift.
+        let to = |p: Point3| Point3::new(p.x + 1.0, 2.0 - p.z, p.y + 3.0);
+        let turned: Vec<Triangle> = facets.iter().map(|t| Triangle::new(to(t.a), to(t.b), to(t.c))).collect();
+        let want = RoundBar::of(&turned).expect("a bar").top();
+        assert!((bar.moved(to).top() - want).abs() < 1e-6, "{} of {want}", bar.moved(to).top());
+    }
+}
