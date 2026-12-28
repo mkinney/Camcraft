@@ -289,6 +289,7 @@ fn stamp_full(
     super::stamp_9001::write(world, (op_name, tool_name), setup, src, params, &mut h); // #9001: the shank and the holder on a rapid beside or over standing stock
     super::stamp_9289::write(world, setup, src, params, &mut h); // #9289: the cutter on a rapid in the true circle of a round stock
     super::stamp_9335::write(world, setup, src, params, &mut h); // #9335: the same for a round that lies on its side
+    super::stamp_9360::write(world, setup, src, params, &mut h); // #9360: the cutter on a rapid in metal that the slices of the stock miss
     super::stamp_8959::write(world, setup, src, params, &mut h); // #8959: the shank and the holder on a rapid over cut stock
     super::stamp_9000::write(world, tool_name, setup, src, params, &mut h); // #9000: a wide shank or holder in open stock on a feed
     super::stamp_9073::write(world, op_name, setup, &mut h); // #9073: a declared block over the carried stock
