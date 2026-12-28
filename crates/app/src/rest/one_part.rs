@@ -88,7 +88,7 @@ fn as_read(world: &World, a: &Ahead, with_moves: bool) -> Ahead {
 }
 
 /// The signatures of the path of `name` and of its tool axes.
-fn path_of(world: &World, name: &str) -> (u64, u64) {
+pub(super) fn path_of(world: &World, name: &str) -> (u64, u64) {
     let sigs = crate::model::find_by_name(world, name).and_then(|e| e.entity_view(world).try_get::<&crate::schema::Toolpath>(|t| (t.path_sig(), t.pose_sig())));
     sigs.unwrap_or((0, 0))
 }
