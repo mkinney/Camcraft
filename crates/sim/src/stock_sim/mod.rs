@@ -89,6 +89,7 @@ mod carry_memory;
 // #9319: a body that meets itself when it is moved is one part.
 pub mod carry_overlap;
 mod carry_profile;
+mod carry_round_cut;
 mod carry_capsule;
 // #874: the side-on quarter turns.
 mod carry_side;
