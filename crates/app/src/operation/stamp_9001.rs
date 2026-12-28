@@ -117,9 +117,12 @@ pub(in crate::operation) fn write(
     let others = crate::rest::places_of_others(world, op_name, setup);
     write_shown(world, op_name, setup, (params, &others), copies, h);
     // #9347: a feed straight down of a tool that does not cut at its centre. It is read at each copy, and beside a block of another folder.
-    super::stamp_9347::write(world, tool_name, params, copies || others != Ok(Vec::new()), h);
+    let beside = copies || others != Ok(Vec::new());
+    super::stamp_9347::write(world, tool_name, params, beside, h);
     let round = super::round_cover::of(world, setup, src);
-    if !skip_salt() && applies(world, tool_name, setup, src, params, round.as_deref()) {
+    let judged = applies(world, tool_name, setup, src, params, round.as_deref());
+    super::stamp_9059::write(world, tool_name, params, judged || beside, h); // #9059: the first reading of a boring bar with a nose radius
+    if !skip_salt() && judged {
         // #9049 changed the text: a verdict of the law before it can miss a
         // contact at the corner of a cell.
         h.write(b"rapid-stack-standing-stock-9049");

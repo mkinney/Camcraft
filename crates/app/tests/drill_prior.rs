@@ -30,6 +30,9 @@ mod r_plane_after_face;
 // #9001: a hole-to-hole rapid beside the block, the tip outside the stock.
 #[path = "drill_prior/low_hop_beside_9001.rs"]
 mod low_hop_beside_9001;
+// #9059: the same rapid with a boring bar that has a nose radius.
+#[path = "drill_prior/low_hop_bar_9059.rs"]
+mod low_hop_bar_9059;
 // #8959: the holder and the shank on a hole-to-hole rapid below the stock top.
 #[path = "drill_prior/low_hop_stack_8959.rs"]
 mod low_hop_stack_8959;
@@ -71,6 +74,9 @@ mod faced_side_9365;
 // #9373: a low rapid through a rib of a carried model that no grid column shows.
 #[path = "drill_prior/carried_rib_9373.rs"]
 mod carried_rib_9373;
+// #9406, #9415: a strip that a cut leaves of a post, and a post with a sloped top.
+#[path = "drill_prior/carried_strip_9406.rs"]
+mod carried_strip_9406;
 // #7436: a drill on a stock-only setup reads the stock through an earlier Face.
 #[path = "drill_prior/r_plane_stock_source.rs"]
 mod r_plane_stock_source;
