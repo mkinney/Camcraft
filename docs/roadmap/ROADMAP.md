@@ -2,30 +2,21 @@
 
 # CamCraft roadmap
 
-Each cut has a label, such as `v0.35.0`, on its issues and pull requests, and the label decides what is in it. Each cut is divided into merge trains, planned ahead: they are its order of work, and `Train 35-01` merges before `Train 35-02`. A pull request that is not ready does not hold its train, it goes with a later one. No entry stands before an open one that it needs, and pull requests that collide are not in the same train, except where its name says "in this order": those merge one by one. The issue numbers of each train are in [roadmap.toml](roadmap.toml), the reasons in [DECISIONS.md](DECISIONS.md), and what is good enough for each subject in [SUBJECTS.md](SUBJECTS.md). An open P1 or P2 is always picked first.
+Each cut has a label, such as `v0.35.0`, on its issues and pull requests, and the label decides what is in it. Each cut is divided into merge trains, planned ahead: they are its order of work, and `Train 35-01` merges before `Train 35-02`. A pull request that is not ready does not hold its train, it goes with a later one. No entry stands before an open one that it needs, and pull requests that collide are not in the same train, except where its name says `in this order`: those merge one by one. The issue numbers of each train are in [roadmap.toml](roadmap.toml), the reasons in [DECISIONS.md](DECISIONS.md), and what is good enough for each subject in [SUBJECTS.md](SUBJECTS.md). An open P1 or P2 is always picked first.
 
 | Cut | Status | Entries | What it brings |
 |---|---|---|---|
-| [Cut 0.34.0](https://github.com/NeoTech/Camcraft/issues?q=label%3Av0.34.0) | active | 24 | The cut that is made now. The split point is bbf57640d2. New work does not go into this cut, only cut fixes. |
-| [Cut 0.35.0](https://github.com/NeoTech/Camcraft/issues?q=label%3Av0.35.0) | active | 210 | The open P1 and P2 defects, the pull requests that are already written, the P3 defects of wrong paths and missed checks, and 2D Contour complete on Pathplanner V2. |
+| [Cut 0.35.0](https://github.com/NeoTech/Camcraft/issues?q=label%3Av0.35.0) | active | 218 | The open P1 and P2 defects, the pull requests that are already written, the P3 defects of wrong paths and missed checks, and 2D Contour complete on Pathplanner V2. |
 | [Cut 0.36.0](https://github.com/NeoTech/Camcraft/issues?q=label%3Av0.36.0) | next | 177 | Pathplanner V2 for all 2D operations (2D Pocket, 2D Adaptive, 2D Offset and the other kinds), the P2 and P3 defects that are left, and safe G-code for the common controls. The defects of the old path planner are one group: what V2 replaces can be closed. |
-| [Cut 0.37.0](https://github.com/NeoTech/Camcraft/issues?q=label%3Av0.37.0) | later | 166 | Simulation and verify, import, setup and workspace, 3D quality, one command path for the app (Session API), and Pathplanner V2 for drilling, probing and sheet profiles. |
+| [Cut 0.37.0](https://github.com/NeoTech/Camcraft/issues?q=label%3Av0.37.0) | later | 169 | Simulation and verify, import, setup and workspace, 3D quality, one command path for the app (Session API), and Pathplanner V2 for drilling, probing and sheet profiles. |
 | [Cut 0.38.0](https://github.com/NeoTech/Camcraft/issues?q=label%3Av0.38.0) | later | 171 | Pathplanner V2 for turning, 3D Finish, EDM and multi-axis, then turning and mill-turn, sheet cutting and nesting, multi-axis, MCP, build and process. |
-
-## Cut 0.34.0
-
-It is in its release tests.
-
-1. In this cut (22)
-2. Added after the plan (1)
-3. Added after the plan (1)
 
 ## Cut 0.35.0
 
 Safety first, then the work that is already written, so that the number of open pull requests goes down.
 
-- Train 35-01 (safety): P1: unsafe or wrong output [simulation, other] (7)
-- Train 35-02 (safety): P1: unsafe or wrong output [simulation] (9)
+- Train 35-01 (safety): P1: unsafe or wrong output [simulation, other] (9)
+- Train 35-02 (safety): P1: unsafe or wrong output [simulation] (10)
 - Train 35-03 (safety): P1: unsafe or wrong output [simulation, 2D] (12)
 - Train 35-04 (safety): P1: unsafe or wrong output [simulation, G-code, 3D, 2D] (9)
 - Train 35-05 (safety): P1: unsafe or wrong output [2D, other, simulation] (9)
@@ -52,8 +43,8 @@ Safety first, then the work that is already written, so that the number of open 
 - Train 35-26 (safety): Bugs without a pull request: a correct job is refused, does not end, or cannot be set up [2D] (3)
 - Train 35-27: Bugs without a pull request: a correct job is refused, does not end, or cannot be set up [app, MCP] (7)
 - Train 35-28 (safety): V2 path planner: complete 2D Contour [2D] (4)
-- Train 35-29 (safety): Added after the plan [simulation] (4)
-- Train 35-30: Added after the plan [other] (1)
+- Train 35-29 (safety): Added after the plan [simulation, other] (8)
+- Train 35-30: Added after the plan [other, simulation] (2)
 
 ## Cut 0.36.0
 
@@ -113,6 +104,7 @@ With correct 2D paths and safe G-code, a user must next be able to trust the sim
 - Train 37-21: Surface and tooling, not on the roadmap yet [app, MCP, build] (12)
 - Train 37-22: Surface and tooling, not on the roadmap yet [build] (8)
 - Train 37-23: The rest of the UI of #8719, one by one in this order [app] (8)
+- Train 37-24: Added after the plan [other] (3)
 
 ## Cut 0.38.0
 
@@ -148,7 +140,7 @@ Open issues that no cut has, by subject, then by priority, then the oldest first
 
 - Path kernel and 2D milling (38, and 33 parked)
 - Safe G-code for the common controls (83, and 25 parked)
-- Simulation and verify that tell the truth (43, and 17 parked)
+- Simulation and verify that tell the truth (41, and 17 parked)
 - Finish a job in the app: import, setup, workspace (55, and 33 parked)
 - 3D pocket and finish (14, and 7 parked)
 - Turning and mill-turn (3, and 6 parked)
@@ -157,7 +149,7 @@ Open issues that no cut has, by subject, then by priority, then the oldest first
 - More machines and posts (26)
 - MCP, scripting and AI (4, and 4 parked)
 - Release, CI and process (19, and 11 parked)
-- No subject yet (4, and 2 parked)
+- No subject yet (7, and 2 parked)
 
 ## When a cut is done
 

@@ -8,42 +8,9 @@ open_areas = 2
 
 # ---------------------------------------------------------------- 1
 [[area]]
-id = "cut-0-34-0"
-name = "Cut 0.34.0"
-order = 1
-status = "active"
-target_percent = 100
-labels = ["v0.34.0"]
-summary = "The cut that is made now. The split point is bbf57640d2. New work does not go into this cut, only cut fixes."
-why_here = "It is in its release tests."
-exit_criteria = [
-  "Each issue with the label of the cut is closed, moved to a later cut, or stands under Known issues.",
-  "No open P1 is in the cut without a line under Known issues.",
-  "The release gate is green on the head of the release branch.",
-  "The release pull request has a clean counted review.",
-  "A person or the maintainer session opened the built web app in a real browser.",
-]
-
-[[area.milestone]]
-id = "cut-0-34-0-g1"
-name = "In this cut"
-issues = [8281, 8351, 8378, 8386, 8469, 8596, 8648, 8796, 8811, 9237, 9269, 9270, 9272, 9280, 9281, 9289, 9290, 9293, 9299, 9318, 9319, 9328]
-
-[[area.milestone]]
-id = "cut-0-34-0-g2"
-name = "Added after the plan"
-issues = [9501]
-
-[[area.milestone]]
-id = "cut-0-34-0-g3"
-name = "Added after the plan"
-issues = [9507]
-
-# ---------------------------------------------------------------- 2
-[[area]]
 id = "cut-0-35-0"
 name = "Cut 0.35.0"
-order = 2
+order = 1
 status = "active"
 target_percent = 100
 labels = ["v0.35.0"]
@@ -60,12 +27,12 @@ exit_criteria = [
 [[area.milestone]]
 id = "cut-0-35-0-t01"
 name = "Train 35-01 (safety): P1: unsafe or wrong output [simulation, other]"
-issues = [8395, 8587, 9056, 9059, 9266, 9331, 9067]
+issues = [8395, 8587, 9056, 9059, 9266, 9331, 9067, 9585, 9590]
 
 [[area.milestone]]
 id = "cut-0-35-0-t02"
 name = "Train 35-02 (safety): P1: unsafe or wrong output [simulation]"
-issues = [9360, 9365, 9351, 9377, 9392, 9395, 9400, 9402, 9581]
+issues = [9360, 9365, 9351, 9377, 9392, 9395, 9400, 9402, 9581, 9592]
 
 [[area.milestone]]
 id = "cut-0-35-0-t03"
@@ -199,19 +166,19 @@ issues = [7928, 8185, 8310, 8324]
 
 [[area.milestone]]
 id = "cut-0-35-0-t29"
-name = "Train 35-29 (safety): Added after the plan [simulation]"
-issues = [9516, 9517, 9519, 9546]
+name = "Train 35-29 (safety): Added after the plan [simulation, other]"
+issues = [9516, 9517, 9519, 9546, 9520, 9589, 9599, 9604]
 
 [[area.milestone]]
 id = "cut-0-35-0-t30"
-name = "Train 35-30: Added after the plan [other]"
-issues = [9579]
+name = "Train 35-30: Added after the plan [other, simulation]"
+issues = [9579, 9518]
 
-# ---------------------------------------------------------------- 3
+# ---------------------------------------------------------------- 2
 [[area]]
 id = "cut-0-36-0"
 name = "Cut 0.36.0"
-order = 3
+order = 2
 status = "next"
 target_percent = 100
 labels = ["v0.36.0"]
@@ -355,11 +322,11 @@ id = "cut-0-36-0-t26"
 name = "Train 36-26: More of the UI of #8719, one by one in this order [app]"
 issues = [9527, 9530, 9532, 9533, 9534, 9535, 9544, 9545, 9553]
 
-# ---------------------------------------------------------------- 4
+# ---------------------------------------------------------------- 3
 [[area]]
 id = "cut-0-37-0"
 name = "Cut 0.37.0"
-order = 4
+order = 3
 status = "later"
 target_percent = 100
 labels = ["v0.37.0"]
@@ -488,11 +455,16 @@ id = "cut-0-37-0-t23"
 name = "Train 37-23: The rest of the UI of #8719, one by one in this order [app]"
 issues = [9514, 9515, 9531, 9541, 9542, 9543, 9548, 9549]
 
-# ---------------------------------------------------------------- 5
+[[area.milestone]]
+id = "cut-0-37-0-t24"
+name = "Train 37-24: Added after the plan [other]"
+issues = [9595, 9596, 9597]
+
+# ---------------------------------------------------------------- 4
 [[area]]
 id = "cut-0-38-0"
 name = "Cut 0.38.0"
-order = 5
+order = 4
 status = "later"
 target_percent = 100
 labels = ["v0.38.0"]
@@ -621,11 +593,11 @@ id = "cut-0-38-0-t23"
 name = "Train 38-23 (safety): Added after the plan [multi-axis, 2D]"
 issues = [5312, 4914]
 
-# ---------------------------------------------------------------- 6
+# ---------------------------------------------------------------- 5
 [[area]]
 id = "pathkernel-2d"
 name = "Later: Path kernel and 2D milling"
-order = 6
+order = 5
 status = "later"
 target_percent = 100
 labels = ["area:2d", "pathkernel.v2"]
@@ -650,11 +622,11 @@ reason = "needs research"
 issues = [5, 220, 897, 987, 1132, 1590, 1763, 2399, 2402, 2404, 2405, 2406, 2408, 3074, 3202, 3941, 4284, 4591, 4592, 4593, 4594, 4595, 4637, 4640, 4641, 6643, 6652, 7229, 7634, 9225]
 reason = "needs design first (P8, P9)"
 
-# ---------------------------------------------------------------- 7
+# ---------------------------------------------------------------- 6
 [[area]]
 id = "post-core"
 name = "Later: Safe G-code for the common controls"
-order = 7
+order = 6
 status = "later"
 target_percent = 100
 labels = ["area:post"]
@@ -679,11 +651,11 @@ reason = "needs research"
 issues = [33, 485, 612, 924, 976, 1918, 1984, 1986, 2228, 2401, 4597, 5162, 5272, 5554, 5555, 5556, 5559, 5761, 5764, 5765, 5884, 7669, 8167]
 reason = "needs design first (P8, P9)"
 
-# ---------------------------------------------------------------- 8
+# ---------------------------------------------------------------- 7
 [[area]]
 id = "sim-verify"
 name = "Later: Simulation and verify that tell the truth"
-order = 8
+order = 7
 status = "later"
 target_percent = 100
 labels = ["area:sim"]
@@ -694,7 +666,7 @@ exit_criteria = []
 [[area.milestone]]
 id = "later-sim-verify"
 name = "Simulation and verify that tell the truth"
-issues = [9490, 9500, 9518, 9520, 9524, 9551, 2622, 2630, 2631, 3371, 3013, 3014, 3017, 4125, 8109, 8500, 9248, 9521, 9522, 3534, 4128, 7598, 7599, 7602, 7975, 8939, 9011, 9045, 9079, 9081, 9089, 9121, 9158, 9159, 9227, 9265, 9267, 9268, 9323, 9409, 9420, 9424, 9523]
+issues = [9490, 9500, 9524, 9551, 2622, 2630, 2631, 3371, 3013, 3014, 3017, 4125, 8109, 8500, 9248, 9521, 9522, 3534, 4128, 7598, 7599, 7602, 7975, 8939, 9011, 9045, 9079, 9081, 9089, 9121, 9158, 9159, 9227, 9265, 9267, 9268, 9323, 9409, 9420, 9424, 9523]
 
 [[area.parked]]
 issues = [3239, 5406]
@@ -704,11 +676,11 @@ reason = "needs research"
 issues = [26, 586, 589, 637, 808, 832, 895, 896, 928, 986, 1041, 1974, 3593, 7673, 7674]
 reason = "needs design first (P8, P9)"
 
-# ---------------------------------------------------------------- 9
+# ---------------------------------------------------------------- 8
 [[area]]
 id = "workflow-ui"
 name = "Later: Finish a job in the app: import, setup, workspace"
-order = 9
+order = 8
 status = "later"
 target_percent = 100
 labels = ["area:ui", "area:geometry"]
@@ -733,11 +705,11 @@ reason = "needs research"
 issues = [93, 1039, 4257, 4285, 4479, 4525, 4639, 4642, 4831, 5163, 5234, 5596, 6109, 6119, 6574, 7630, 7632, 7633, 7635, 7636, 7637, 7638, 8155, 8308, 9047, 9178, 9234]
 reason = "needs design first (P8, P9)"
 
-# ---------------------------------------------------------------- 10
+# ---------------------------------------------------------------- 9
 [[area]]
 id = "3d-milling"
 name = "Later: 3D pocket and finish"
-order = 10
+order = 9
 status = "later"
 target_percent = 100
 labels = ["area:3d"]
@@ -754,11 +726,11 @@ issues = [3374, 939, 1893, 6133, 6509, 8072, 8126, 7079, 8686, 8688, 8975, 9251,
 issues = [6, 27, 2922, 3075, 4638, 6015, 8164]
 reason = "needs design first (P8, P9)"
 
-# ---------------------------------------------------------------- 11
+# ---------------------------------------------------------------- 10
 [[area]]
 id = "turning"
 name = "Later: Turning and mill-turn"
-order = 11
+order = 10
 status = "later"
 target_percent = 100
 labels = ["area:turning"]
@@ -779,11 +751,11 @@ reason = "needs research"
 issues = [892, 893, 3200, 3201, 8441]
 reason = "needs design first (P8, P9)"
 
-# ---------------------------------------------------------------- 12
+# ---------------------------------------------------------------- 11
 [[area]]
 id = "sheet-edm"
 name = "Later: Sheet cutting, nesting and EDM"
-order = 12
+order = 11
 status = "later"
 target_percent = 100
 labels = []
@@ -796,11 +768,11 @@ id = "later-sheet-edm"
 name = "Sheet cutting, nesting and EDM"
 issues = [1500, 2613, 2614, 2615, 2616, 2617, 4580, 2164, 2409, 2702, 5101, 5103]
 
-# ---------------------------------------------------------------- 13
+# ---------------------------------------------------------------- 12
 [[area]]
 id = "multiaxis"
 name = "Later: Multi-axis and rotary"
-order = 13
+order = 12
 status = "later"
 target_percent = 100
 labels = ["area:multiaxis"]
@@ -821,11 +793,11 @@ reason = "paused by the maintainer (P?)"
 issues = [1052, 1955, 3376, 5116, 5314, 5557, 5602, 5615, 6465]
 reason = "needs design first (P8, P9)"
 
-# ---------------------------------------------------------------- 14
+# ---------------------------------------------------------------- 13
 [[area]]
 id = "machine-breadth"
 name = "Later: More machines and posts"
-order = 14
+order = 13
 status = "later"
 target_percent = 100
 labels = []
@@ -838,11 +810,11 @@ id = "later-machine-breadth"
 name = "More machines and posts"
 issues = [1886, 3071, 1915, 1916, 1964, 1967, 1971, 1980, 1982, 1983, 1985, 2573, 3101, 4293, 4419, 4631, 5200, 5410, 5576, 1972, 1975, 1981, 1987, 3735, 4113, 4647]
 
-# ---------------------------------------------------------------- 15
+# ---------------------------------------------------------------- 14
 [[area]]
 id = "mcp-agents"
 name = "Later: MCP, scripting and AI"
-order = 15
+order = 14
 status = "later"
 target_percent = 100
 labels = ["area:mcp"]
@@ -859,11 +831,11 @@ issues = [1948, 2165, 3826, 9362]
 issues = [929, 4446, 4447, 6513]
 reason = "needs design first (P8, P9)"
 
-# ---------------------------------------------------------------- 16
+# ---------------------------------------------------------------- 15
 [[area]]
 id = "release-process"
 name = "Later: Release, CI and process"
-order = 16
+order = 15
 status = "later"
 target_percent = 100
 labels = ["area:build"]
@@ -888,11 +860,11 @@ reason = "needs research"
 issues = [925, 1414, 2582, 4305, 4306, 4307, 5433, 8326]
 reason = "needs design first (P8, P9)"
 
-# ---------------------------------------------------------------- 17
+# ---------------------------------------------------------------- 16
 [[area]]
 id = "other"
 name = "Later: No subject yet"
-order = 17
+order = 16
 status = "later"
 target_percent = 100
 labels = []
@@ -903,7 +875,7 @@ exit_criteria = []
 [[area.milestone]]
 id = "later-other"
 name = "No subject yet"
-issues = [8241, 9571, 9576, 9577]
+issues = [8241, 9571, 9576, 9577, 9598, 9602, 9603]
 
 [[area.parked]]
 issues = [681]
