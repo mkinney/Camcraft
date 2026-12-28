@@ -19,7 +19,7 @@ use super::rapids::RINGS;
 use super::types::Warning;
 use crate::cl::Toolpath;
 use crate::geo2d::Point2;
-use crate::geometry::{Point3, Triangle};
+use crate::geometry::{Aabb, Point3, Triangle};
 use crate::stock_sim::Columns;
 
 /// The fewest sides of a mesh that is read as a round.
@@ -127,6 +127,18 @@ impl RoundBar {
     #[must_use]
     pub fn top(&self) -> f64 {
         self.start.z.max(self.start.z + self.axis.z * self.length) + self.radius * self.lying()
+    }
+
+    /// The box round the bar, along the axes of its frame (#9404).
+    #[must_use]
+    pub fn bounds(&self) -> Aabb {
+        let (a, u) = (self.start, self.axis);
+        let b = along(a, u, self.length);
+        // A disc square to the axis goes out along X by the part of the axis across X.
+        let half = Point3::new(u.y.hypot(u.z), u.x.hypot(u.z), u.x.hypot(u.y));
+        let far = |low: f64, high: f64, half: f64| (low.min(high) - self.radius * half, low.max(high) + self.radius * half);
+        let (x, y, z) = (far(a.x, b.x, half.x), far(a.y, b.y, half.y), far(a.z, b.z, half.z));
+        Aabb { min: Point3::new(x.0, y.0, z.0), max: Point3::new(x.1, y.1, z.1) }
     }
 
     /// The top of the bar over `q`; `None` where no metal is.
