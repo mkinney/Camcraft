@@ -139,6 +139,9 @@ skill and this layer disagree, this layer is correct.
      - While the coordinator group is on, a `Council:` line that counts
        decides each of these merges in place of the maintainer (**Council
        stands in**, **Council record**).
+     - A PR that changes how a page, a card, the ribbon or the Browser of the
+       app looks or is laid out waits for the OK of a UI owner (**UI owners
+       see the look**). A `Council:` line does not replace this OK.
      - A safety PR and a `P1` PR are not on this list: they do
        not wait for the maintainer (#7963). They merge only with the
        review, the audit where **Review audit** asks for it, the batch rule
@@ -152,6 +155,21 @@ skill and this layer disagree, this layer is correct.
   6. **Red main hold**, **Post-merge hold** and **Merge batches are small**
      permit it. A **Maintainer bulk merge** line in force lifts only the
      parts of the last two that it names.
+- **UI owners see the look.** The design of `docs/ui/design.md` and
+  of #8719 are followed (the maintainer on #4245,
+  28 Dec 2026). The UI owners are the accounts `qsmits` and `sn3ro`.
+  - A PR that changes the look or the layout merges only with a comment or
+    a review of a UI owner that says `UI look: OK` and names the current
+    head. After a push of class SAME or MECHANICAL the OK stays. The OK is
+    not a counted review and replaces none.
+  - The comment names its agent (**Each record names its agent**). A UI
+    owner writes this line on its own PR too.
+  - The fix of a red `main` does not wait, and a fix that is linked to a `P1`
+    or `P2` issue does not wait. The merger reads the link as **Review tier**
+    reads a `P1` PR. The merger asks a UI owner to look after the merge, and a
+    fault in the look gets an issue.
+  - A PR that changes no look and no layout needs no OK. In doubt, the
+    merger asks a UI owner, and the PR waits for the answer.
 - **Red main hold.** While an issue `main is red` is open, only the fix of
   it merges to `main`. The merger reads the open issues itself: `gh issue
   list --state open --search "main is red in:title"`. An answer of the

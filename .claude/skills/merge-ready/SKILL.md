@@ -327,6 +327,7 @@ merge the others without a wait:
 | has a `.github/` change of a trigger, `permissions`, a secret use or a runner label (`runs-on`), also in a red-main fix | merges only with the `Maintainer:` line for its head. Without the line: one ASK, no merge. In doubt, it waits |
 | is a breaking PR (title with `!`, a `BREAKING CHANGE:` footer, a project-file version that older builds refuse) | merges as each other PR, alone or in a train. It does not wait for a cut |
 | is "read, not built": a new dependency, a `build.rs` or scripts change (`needs-maintainer`) | does not merge while the label is on the PR (step 1). The reviewer asked the question one time. Do not ask again |
+| changes the look or the layout of the app (**UI owners see the look**) | merges only with the `UI look: OK` line of a UI owner for its head. That rule names the fixes that do not wait. Without the line: ask a UI owner one time, no merge |
 | has `held-for-merge` | does not merge. Do not ask |
 
 While the coordinator group is on (AGENTS.md **Council switch**), a
@@ -543,7 +544,8 @@ merge, and the report says which one.
    run**).
 5. Its kind can merge now (AGENTS.md **When PRs merge**), and it is not one
    of the maintainer's merges of step 3. Where step 3 permits a merge with
-   his `Maintainer:` line, that line for this head is on the PR. A merge
+   his `Maintainer:` line, that line for this head is on the PR. A PR that
+   changes the look has the OK of **UI owners see the look**. A merge
    that step 3 leaves to his hand stays his. A `P1` PR, and a safety PR (stock simulation, a collision or
    gouge check, posted G-code), has its safety floor evidence and the audit that **Review audit** asks for.
    A PR is a safety PR when one of these two tests has a
