@@ -112,6 +112,8 @@ mod dexel_tip;
 mod dexel_outline;
 mod declared_gaps;
 mod declared_layers;
+// #9331: the declared material that any part of a column touches.
+mod touched_gaps;
 mod deviate;
 // #7192: how far a convicted gouge reaches into the part.
 mod overcut;
