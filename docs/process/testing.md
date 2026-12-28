@@ -207,7 +207,7 @@ tests are in `crates/ui/tests/`; they start the real app through
     whose jobs run on a self-hosted runner (`post-merge.yml`).
   - Never add a `push`, `pull_request` or `schedule` trigger without the
     maintainer's approval (with the coordinator group on: **Council stands
-    in**, all votes and 24 hours).
+    in**, all votes and 20 minutes).
   - Never add a trigger that a fork PR can start to a workflow whose jobs
     run on a self-hosted runner. A fork PR must not run code on the
     maintainer's machine.
