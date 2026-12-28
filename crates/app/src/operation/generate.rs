@@ -4077,11 +4077,20 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // open in the stock the program ahead leaves, or refused.
             // #985: beside a boss, the stock around it must be gone.
             // #1212: first, no rapid down to the R plane ends in stock.
-            super::thread_r_plane::judge(&path, d * 0.5, verify_prior.get())?;
-            if *external {
-                super::thread_entry::judge_bosses(holes, &path, d * 0.5, verify_prior.get())?;
+            // #8954: a turned WCS rotates the path exactly and the prior
+            // only by a thickened copy. The drill and the roughing are
+            // stored in Setup S, so the laws read that grid. The holes
+            // are the saved setup copy: mapping the turned centres back
+            // can print a signed zero.
+            if let Some((yw, saved)) = yaw_ctx.as_ref() {
+                let path_s = yw.exit_path(&path, machining2d::ARC_FIT_TOL);
+                let holes_s = match &saved.params {
+                    OpParams::Thread { holes, .. } => holes.as_slice(),
+                    _ => holes,
+                };
+                super::thread_entry::judge_stock(*external, holes_s, &path_s, d * 0.5, verify_prior.left_setup())?;
             } else {
-                super::thread_entry::judge(holes, &path, d * 0.5, verify_prior.get())?;
+                super::thread_entry::judge_stock(*external, holes, &path, d * 0.5, verify_prior.get())?;
             }
             (region, path)
         }
