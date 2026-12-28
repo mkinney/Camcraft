@@ -197,6 +197,8 @@ mod standing_rim;
 mod standing_rim_shape;
 mod taper_tip;
 mod tiles;
+// #9432: the height at the touch of a probe, on a grid that is too coarse for it.
+mod touch_top;
 mod wall_slack;
 // #2846: wall cells judged again on a finer lattice with the moves that cut them.
 mod wall_refine;
