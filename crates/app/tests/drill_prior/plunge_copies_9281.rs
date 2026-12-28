@@ -232,7 +232,12 @@ fn a_hold_of_the_holder_law_stays() {
     assert!(named(&d, "Op").1 > 0, "the slot is at copy 2 only");
 
     let mut d = block_in("Setup1");
-    d.add("Slot", "Mill", SrcRef::Stock, slot(0.0, 26.0));
+    // One level and not five: the cost is the moves at 257 copies (#9506).
+    let mut one_level = slot(0.0, 26.0);
+    if let OpParams::Slot { stepdown, .. } = &mut one_level {
+        *stepdown = 20.0;
+    }
+    d.add("Slot", "Mill", SrcRef::Stock, one_level);
     d.add("Op", "Drill", part(), holes(20.0, 0.0, 12.0));
     put_in_folder(&mut d, &["Slot", "Op"], ([0.0, 1.0, 0.0], 257, 0.01), PatternOrder::ByTool, &[]);
     assert!(named(&d, "Op").1 > 0, "257 copies");
