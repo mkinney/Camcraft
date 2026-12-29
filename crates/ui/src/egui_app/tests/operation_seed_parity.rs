@@ -280,7 +280,7 @@ fn each_door_moves_a_turning_and_a_milling_feed_by_its_own_rule() {
 /// quarter of it.
 #[test]
 fn each_door_starts_a_milling_operation_at_the_feed_of_its_tool() {
-    let feeds = |mut p: OpParams| camcraft_app::mill_feed::feeds_mut(&mut p).map(|(f, d)| (*f, *d));
+    let feeds = |p: OpParams| camcraft_app::open_feeds::pair(&p);
     for label in ["Face", "2D Pocket", "2D Contour", "Slot"] {
         let _g = snapshot_guard();
         let mut h = shell_harness();

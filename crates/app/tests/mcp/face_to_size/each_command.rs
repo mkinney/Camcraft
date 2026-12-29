@@ -127,11 +127,8 @@ fn each_command_that_writes_an_operation_keeps_its_stored_feeds() {
         let [ours, before] = &mut both;
         let (a, b) = (stored(ours), stored(before));
         let marks = file(ours, "each-marks").matches("\"open_feeds\"").count();
-        let want = match what {
-            "a given feed" => 1, // the plunge feed keeps its mark
-            "apply_cut_recipe" => 2,
-            _ => 1,
-        };
+        // F and G: a feed that is given leaves the mark of the plunge feed.
+        let want = if what == "apply_cut_recipe" { 3 } else { 2 };
         if a != b || marks != want {
             wrong.push(format!("{what}: {a:?}, before {b:?}, {marks} operations with a mark"));
         }

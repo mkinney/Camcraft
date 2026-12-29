@@ -1,6 +1,7 @@
-//! #9636: a face to size that is changed to another kind. Only a Face has the marks: the other
-//! kind stores and runs the numbers of before, by its own rules. Each test runs beside a twin
-//! whose feeds are given, 1200 and 300, which is the operation of before.
+//! #9636: a face to size that is changed to another kind. A kind that mills keeps the marks
+//! (#9884) and runs at most the feed of the tool; each other kind stores and runs the numbers of
+//! before, by its own rules. Each test runs beside a twin whose feeds are given, 1200 and 300,
+//! which is the operation of before.
 //!
 //! Provenance: our own fixture; no vendor material consulted.
 //!
@@ -45,15 +46,20 @@ fn kind(want: fn(&OpParams) -> bool) -> usize {
     (0..KindInfo::ALL.len()).find(|i| want(&seed_params(*i))).expect("the kind")
 }
 
-/// The two documents have one operation, and it runs what it stores.
-fn same(both: &[(World, History); 2], what: &str) {
+/// The two documents store one operation. With `marks` ours runs `(feed, plunge)`; without, it
+/// runs what it stores.
+fn same(both: &[(World, History); 2], marks: Option<(f64, f64)>, what: &str) {
     let [ours, twin] = [op(&both[0].0), op(&both[1].0)];
-    assert_eq!(ours, twin, "{what}");
-    assert_eq!((ours.2, &ours.0), (OpenFeeds::default(), &ours.1), "{what}: what is stored runs");
+    assert_eq!(ours.0, twin.0, "{what}: the stored numbers");
+    assert_eq!((twin.2, &twin.0), (OpenFeeds::default(), &twin.1), "{what}: the twin runs them");
+    match marks {
+        Some(runs) => assert_eq!((ours.2, pair(&ours.1.params)), (BOTH, Some(runs)), "{what}: the marks"),
+        None => assert_eq!((ours.2, &ours.0), (OpenFeeds::default(), &ours.1), "{what}: what is stored runs"),
+    }
 }
 
 #[test]
-fn each_other_kind_is_the_operation_of_before() {
+fn a_kind_that_mills_keeps_the_marks_and_each_other_kind_is_the_operation_of_before() {
     let mut kinds = std::collections::BTreeSet::new();
     let back = kind(|p| matches!(p, OpParams::Face { .. }));
     for (i, info) in KindInfo::ALL.iter().enumerate() {
@@ -67,18 +73,19 @@ fn each_other_kind_is_the_operation_of_before() {
         kinds.insert(info.label);
         both[0].1.execute(&both[0].0, ours);
         both[1].1.execute(&both[1].0, twin);
-        same(&both, what);
+        let mills = open_feeds::mills(&seed_params(i));
+        same(&both, mills.then_some((400.0, 100.0)), what);
         let made = op(&both[0].0);
-        // A lower tool, and the way back to a Face, are as they were.
+        // A lower tool, and the way back to a Face.
         for (w, h) in &mut both {
             h.execute(w, ChangeTool::new(w, "T", tool(60.0)).expect("edit"));
         }
-        same(&both, &format!("{what}: another feed of the tool"));
+        same(&both, mills.then_some((60.0, 15.0)), &format!("{what}: another feed of the tool"));
         let [ours, twin] = [&both[0].0, &both[1].0].map(|w| ChangeOperationKind::new(w, "F", back).map_err(|e| e.to_string()));
         if let (Ok(ours), Ok(twin)) = (ours, twin) {
             both[0].1.execute(&both[0].0, ours);
             both[1].1.execute(&both[1].0, twin);
-            same(&both, &format!("{what}: a Face again"));
+            same(&both, mills.then_some((60.0, 15.0)), &format!("{what}: a Face again"));
             assert!(both.iter_mut().all(|(w, h)| h.undo(w)));
         }
         let (w, h) = &mut both[0];
@@ -91,9 +98,9 @@ fn each_other_kind_is_the_operation_of_before() {
     assert!(kinds.len() > 5 && kinds.contains("2D Pocket"), "{kinds:?}");
 }
 
-/// The program of a pocket is that of the twin, also after an edit of its feed.
+/// A pocket runs the feed of the tool until an edit gives it; then its program is that of the twin.
 #[test]
-fn a_pocket_posts_the_program_of_before() {
+fn a_pocket_posts_the_feed_of_its_tool_or_the_one_that_is_given() {
     let pocket = kind(|p| matches!(p, OpParams::Pocket { .. }));
     for edited in [false, true] {
         let [ours, twin] = [false, true].map(|given| {
@@ -106,24 +113,31 @@ fn a_pocket_posts_the_program_of_before() {
             if edited {
                 *feed = 600.0;
             }
-            h.execute(&w, EditOperationParams::new(&w, "F", params).expect("edit"));
+            let edit = EditOperationParams::new(&w, "F", params).expect("edit");
+            h.execute(&w, if edited { edit } else { edit.beside_the_feeds() });
             h.execute(&w, ChangeTool::new(&w, "T", tool(80.0)).expect("edit"));
             h.execute(&w, GenerateOperation::new(&w, "F").expect("path"));
             camcraft_app::posting::post_setup_unwritten(&w).expect("post").program
         });
-        assert_eq!(ours, twin, "edited: {edited}");
-        assert!(ours.contains(if edited { "F600" } else { "F1200" }) && ours.contains("F300"), "{ours}");
+        assert!(twin.contains(if edited { "F600" } else { "F1200" }) && twin.contains("F300"), "{twin}");
+        if edited {
+            assert_eq!(ours, twin);
+        } else {
+            assert!(ours.contains("F80.") && ours.contains("F20.") && !ours.contains("F1200") && !ours.contains("F300"), "{ours}");
+        }
     }
 }
 
-/// A mark never stands on another kind, whoever sets it: a file or a command.
+/// A mark never stands on a kind that does not mill, whoever sets it: a file or a command.
 #[test]
-fn only_a_face_takes_a_mark() {
-    let (w, mut h) = face(false);
-    h.execute(&w, ChangeOperationKind::new(&w, "F", kind(|p| matches!(p, OpParams::Pocket { .. }))).expect("kind"));
-    let e = model::find_by_name(&w, "F").expect("F");
-    open_feeds::set(&w, &e, BOTH);
-    assert_eq!(op(&w).2, OpenFeeds::default());
-    assert!(h.undo(&w));
-    assert_eq!(op(&w).2, BOTH);
+fn only_a_kind_that_mills_takes_a_mark() {
+    for (i, info) in KindInfo::ALL.iter().enumerate() {
+        let (w, _h) = face(false);
+        let e = model::find_by_name(&w, "F").expect("F");
+        let params = seed_params(i);
+        let want = if open_feeds::mills(&params) { BOTH } else { OpenFeeds::default() };
+        e.entity_view(&w).set(Operation { params, ..op(&w).0 });
+        open_feeds::set(&w, &e, BOTH);
+        assert_eq!(op(&w).2, want, "{}", info.label);
+    }
 }

@@ -4,7 +4,8 @@
 //! Provenance: our own module, as `actions`.
 
 use crate::operations::quick_params;
-use crate::state::{CommandKind, State};
+use crate::state::{CommandKind, ErrorScope, State};
+use camcraft_app::commands::{CommandError, CreateOperation};
 
 /// A new operation of `kind` with the tool `tool`, which the user chose or the document
 /// proposed (`""` for a kind that mounts none).
@@ -34,11 +35,28 @@ pub(crate) fn add_operation_with(state: &mut State, kind: usize, tool: &str) {
     camcraft_app::operation::seed_condition(&state.world, &tool, &mut params);
     // #8332: a turning kind takes the one part as its source, as MCP's does.
     let src = camcraft_app::operation::seed_source(&state.world, kind);
-    state.pending.push_back(CommandKind::CreateOperation {
+    state.pending.push_back(CommandKind::NewOperation {
         name: name.clone(),
         tool,
         src,
         params,
     });
     state.show_when_made(name);
+}
+
+impl State {
+    /// Run the command that makes the operation `name`, or say why there is none.
+    pub(crate) fn run_create_operation(&mut self, name: &str, made: Result<CreateOperation, CommandError>) {
+        match made {
+            Ok(command) => {
+                self.history.execute(&self.world, command);
+                self.doc_version += 1;
+                *self.status = format!("operation {name} created");
+                if let Some(advice) = camcraft_app::open_feeds::no_feed_advice(&self.world, name) {
+                    *self.status = format!("operation {name} created - {advice}");
+                }
+            }
+            Err(err) => self.refuse(ErrorScope::Operation, format!("operation not created: {err}")),
+        }
+    }
 }

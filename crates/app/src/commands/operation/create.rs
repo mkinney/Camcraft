@@ -7,6 +7,7 @@ use flecs_ecs::prelude::World;
 
 use crate::commands::{Command, CommandError};
 use crate::model;
+use crate::open_feeds::{self, OpenFeeds};
 use crate::operation::{OpParams, SrcRef};
 use crate::schema::{Location, Operation, OperationMeta, Toolpath};
 use crate::setup;
@@ -24,6 +25,8 @@ pub struct CreateOperation {
     meta: OperationMeta,
     /// Siblings whose positions were made explicit (before, after).
     reordered: Reordered,
+    /// The feeds that nobody gave (#9884).
+    open: OpenFeeds,
 }
 
 /// `(key, before, after)` for each sibling whose position an append pins.
@@ -63,6 +66,14 @@ fn set_metas(world: &World, rows: &Reordered, after: bool) {
 }
 
 impl CreateOperation {
+    /// Nobody gave the feeds `open`: they are the start values of the kind, and the operation
+    /// runs at most those of its tool (#9884). Without this word both are given.
+    #[must_use]
+    pub fn open(mut self, open: OpenFeeds) -> Self {
+        self.open = open;
+        self
+    }
+
     pub fn new(
         world: &World,
         name: &str,
@@ -238,6 +249,7 @@ impl CreateOperation {
                 suppressed: false,
                 spindle_rpm,
             },
+            open: OpenFeeds::default(),
         };
         if inspection {
             crate::operation::prepare_inspection(world, &cmd.operation).map_err(CommandError::Invalid)?;
@@ -255,6 +267,7 @@ impl Command for CreateOperation {
         };
         entity.entity_view(world).set(self.operation.clone());
         entity.entity_view(world).set(self.meta.clone());
+        open_feeds::set(world, &entity, self.open);
     }
 
     fn invert(&self, world: &World) {

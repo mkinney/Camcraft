@@ -183,11 +183,16 @@ pub(super) fn edit_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Va
 /// #2121: a clearance plane set inside raw stock is said when the
 /// operation is made or edited (`operation::clearance_in_stock_advice`),
 /// as the answer's `warning` - the rapid law holds the post at Generate.
-/// #3631: a 2D Pocket whose tool fits nowhere in its region is said too.
+/// #3631: a 2D Pocket whose tool fits nowhere in its region is said too, and #9884 a tool
+/// that states no feed for an operation whose feed nobody gave.
 pub(super) fn clearance_warning(env: &Env, key: &str, out: &mut Value) {
     let op = model::find_by_name(env.session.world(), key).and_then(|e| model::operation_of(env.session.world(), &e));
     let clearance = op.and_then(|o| operation::clearance_in_stock_advice(env.session.world(), o.setup.as_deref(), &o.src, &o.params, Some(key)));
-    let said: Vec<String> = clearance.into_iter().chain(operation::pocket_fit_advice(env.session.world(), key)).collect();
+    let said: Vec<String> = clearance
+        .into_iter()
+        .chain(operation::pocket_fit_advice(env.session.world(), key))
+        .chain(crate::open_feeds::no_feed_advice(env.session.world(), key))
+        .collect();
     if !said.is_empty() {
         out["warning"] = json!(said.join("; "));
     }

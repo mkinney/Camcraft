@@ -32,7 +32,12 @@ pub(super) fn cutting_group(ui: &mut Ui, state: &mut State, name: &str) {
     else {
         return;
     };
-    group(ui, "Cutting data", None, |ui| body(ui, state, name, &op));
+    group(ui, "Cutting data", None, |ui| {
+        if let Some(advice) = camcraft_app::open_feeds::no_feed_advice(&state.world, name) {
+            hint(ui, &advice);
+        }
+        body(ui, state, name, &op);
+    });
 }
 
 fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::Operation) {

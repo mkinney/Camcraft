@@ -13,6 +13,7 @@ use super::setup_tools::{cmd_err, obj, opt_nums};
 use super::tools::{opt_str, req_str, Tool};
 use crate::commands::{AddQuickOp, CreateSketchRecipe, EditSketchRecipe, RecipePlacement};
 use crate::model;
+use crate::open_feeds::{self, OpenFeeds};
 use crate::operation::{free_name, seed_for_tool, Height, HeightReference, OpParams, OpType};
 use crate::project::RecipeDto;
 use crate::script::{dxf, Env};
@@ -92,10 +93,12 @@ fn add_quick_op(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
             *bottom_z = Height::of(HeightReference::TopOfStock, -depth);
         }
     }
+    let mut open = OpenFeeds::BOTH;
     if let Some(patch) = a.get("params") {
         params = patched(&params, patch)?;
+        open = open.without(open_feeds::named(patch));
     }
-    let cmd = AddQuickOp::new(env.session.world(), recipe(a)?, &placement(a)?, &operation, tool, params).map_err(cmd_err)?;
+    let cmd = AddQuickOp::new(env.session.world(), recipe(a)?, &placement(a)?, &operation, tool, params, open).map_err(cmd_err)?;
     let profile = cmd.profile().to_owned();
     env.session.execute(cmd);
     let mut out = json!({ "operation": operation, "kind": "2D Contour", "status": "never" });

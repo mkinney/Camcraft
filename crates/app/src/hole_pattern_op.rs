@@ -17,6 +17,7 @@ use crate::commands::{CreateOperation, History};
 use crate::geo2d::Point2;
 use crate::geometry::{Point3, transform_point};
 use crate::model;
+use crate::open_feeds::{self, OpenFeeds};
 use crate::operation::{self, KindInfo, OpParams, OpType, SrcRef};
 use crate::project;
 use crate::units::{self, Unit};
@@ -179,11 +180,14 @@ fn build(world: &World, kind: usize, tool: &str, name: &str, patch: Map<String, 
         operation::seed_for_tool(world, &mut params, &t);
     }
     let named_entry = patch.contains_key("entry");
+    let patch = Value::Object(patch);
+    let open = OpenFeeds::BOTH.without(open_feeds::named(&patch));
+    let Value::Object(patch) = patch else { return Err("the parameters are no object".to_owned()) };
     let mut full = stock_heights(&params);
     full.extend(patch);
     full.insert("holes".into(), holes);
     let params = apply(&params, full)?;
-    CreateOperation::with_named_entry(world, name, tool, SrcRef::Stock, params, named_entry).map_err(|e| e.to_string())
+    CreateOperation::with_named_entry(world, name, tool, SrcRef::Stock, params, named_entry).map(|c| c.open(open)).map_err(|e| e.to_string())
 }
 
 fn positive(v: f64, what: &str) -> Result<f64, String> {

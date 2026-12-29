@@ -23,8 +23,7 @@
 //! milling FEED moves only for a row that names the material (#890's
 //! rule): picking a material never overwrites a hand-set op feed with
 //! the tool's own `Unknown` feed. Where no row says otherwise, the
-//! numbers stay what they are; the start value of a new milling operation
-//! comes from the tool then (#9884, `mill_feed`). #2598: a Drill or Thread op takes its
+//! numbers stay what they are. #2598: a Drill or Thread op takes its
 //! tool's stated feed at the quick-add and at a retarget, and a feed
 //! above it is refused at the post (`operation::feed_rating`).
 
@@ -69,7 +68,7 @@ pub(crate) fn rpm_for(tool: &Tool, material: Option<WorkMaterial>) -> f64 {
 }
 
 /// The row that NAMES `material` (no `Unknown` fallback).
-pub(crate) fn named_row(tool: &Tool, material: Option<WorkMaterial>) -> Option<CuttingRow> {
+fn named_row(tool: &Tool, material: Option<WorkMaterial>) -> Option<CuttingRow> {
     row_in(tool, material).filter(|r| r.material.is_some())
 }
 
@@ -193,12 +192,21 @@ pub fn plunge_stepdown(p: &OpParams) -> Option<f64> {
     }
 }
 
+/// The feed that a row sets: that of [`cutting::feed_mut`], and that of a Slot Undercut
+/// (#9884), which has no cutting-data suggestion.
+fn feed_mut(p: &mut OpParams) -> Option<&mut f64> {
+    match p {
+        OpParams::SlotUndercut(p) => Some(&mut p.feed),
+        other => cutting::feed_mut(other),
+    }
+}
+
 /// Seed `params` from `tool`'s rows for `material`: the feed from a
 /// row naming it, the stepdown / stepover from the row in force (each
 /// missing one from the `Unknown` row). `true` when anything moved.
 fn seed_into(params: &mut OpParams, tool: &Tool, material: Option<WorkMaterial>) -> bool {
     let mut moved = false;
-    if let (Some(r), Some(feed)) = (named_row(tool, material), cutting::feed_mut(params))
+    if let (Some(r), Some(feed)) = (named_row(tool, material), feed_mut(params))
         && *feed != r.feed
     {
         *feed = r.feed;
@@ -267,10 +275,10 @@ pub fn reseeded_params(
     let same = |a: f64, b: f64| (a - b).abs() < 1e-9;
     let mut next = params.clone();
     let mut moved = false;
-    if let (Some(r), Some(feed)) = (named_row(tool, material), cutting::feed_mut(&mut next)) {
+    if let (Some(r), Some(feed)) = (named_row(tool, material), feed_mut(&mut next)) {
         let was = *feed;
         let seeded = row_in(tool, prev).is_some_and(|p| same(p.feed, was))
-            || base.as_mut().and_then(|b| cutting::feed_mut(b).map(|f| *f)).is_some_and(|d| same(d, was));
+            || base.as_mut().and_then(|b| feed_mut(b).map(|f| *f)).is_some_and(|d| same(d, was));
         if seeded && !same(was, r.feed) {
             *feed = r.feed;
             moved = true;

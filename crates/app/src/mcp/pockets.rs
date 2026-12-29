@@ -89,7 +89,7 @@ pub(super) fn detect_pockets(env: &mut Env, a: &Map<String, Value>) -> Result<Va
     let tool = tool.ok_or("\"tool\" is required with \"create\"")?;
     let p = found.get(i).ok_or_else(|| format!("no recognised feature {i}"))?;
     let plan = recognize::plan_operation(env.session.world(), p, tool, op_name)?;
-    let cmd = CreateOperation::new(env.session.world(), &plan.name, tool, plan.src, plan.params).map_err(|e| e.to_string())?;
+    let cmd = CreateOperation::new(env.session.world(), &plan.name, tool, plan.src, plan.params).map_err(|e| e.to_string())?.open(crate::open_feeds::OpenFeeds::BOTH);
     env.session.execute(cmd);
     out["created"] = json!({ "operation": plan.name, "kind": plan.label, "feature": i, "status": "never" });
     Ok(out)

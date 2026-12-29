@@ -22,8 +22,9 @@ helix radius is 1.
 The feed comes from the tool: the cutting-data row for the material, else the
 feed that the tool states, 1200 at most. The plunge feed is a quarter of the
 feed, 300 at most. A tool that states no feed gives 1200 and 300. When you
-choose another tool for the operation, check the two feeds: the feed changes
-only when the new tool has a row for the material, and the plunge feed stays.
+choose another tool or material, the two feeds follow it. A feed that you
+type stays, unless the new tool has a row for the material: then the feed is
+that of the row.
 
 The three kinds work from the model itself: the
 area they work in is the model's shadow seen from above, and the levels,

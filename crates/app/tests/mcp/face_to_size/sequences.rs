@@ -158,9 +158,9 @@ fn two_rows_on_the_two_sides_of_a_posted_digit() {
     assert_eq!(now[0].0.to_bits(), 80.499_500_000_2_f64.to_bits());
 }
 
-/// The other commands that make an operation set no mark, with a feed that is given or without.
+/// A new operation has the marks where nobody gave its feeds (#9884), and none for given feeds.
 #[test]
-fn only_a_face_to_size_has_the_mark() {
+fn a_given_feed_has_no_mark_whatever_makes_the_operation() {
     let mut c = Client::new();
     for (catalog, name) in [("EM-0400-2FL", "SMALL"), (CUTTER, "MILL")] {
         c.ok("add_tool", json!({ "catalog": catalog, "name": name }));
@@ -168,6 +168,8 @@ fn only_a_face_to_size_has_the_mark() {
     }
     c.ok("set_stock", block());
     c.ok("add_operation", json!({ "kind": "Face", "tool": "MILL", "source": "stock", "name": "A" }));
+    assert_eq!(file(&mut c, "marks-open").matches("\"open_feeds\"").count(), 1);
+    c.ok("delete_operation", json!({ "name": "A" }));
     c.ok("add_operation", json!({ "kind": "Face", "tool": "MILL", "source": "stock", "name": "B", "params": { "feed": 400.0, "plunge_feed": 100.0 } }));
     assert!(!file(&mut c, "marks-none").contains("open_feeds"));
     c.ok("face_to_size", face(json!({ "tool": "MILL", "feed": 200.0, "plunge_feed": 50.0 })));

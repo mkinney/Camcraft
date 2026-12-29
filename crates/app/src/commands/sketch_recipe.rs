@@ -193,7 +193,7 @@ impl AddQuickOp {
     /// gate `CreateOperation` keeps, run against the placed profile: the
     /// profile is placed, the operation is checked, and the profile is
     /// removed again before this returns. Nothing of it stays in the
-    /// world or the history on a refusal.
+    /// world or the history on a refusal. Nobody gave the feeds `open` (#9884).
     pub fn new(
         world: &World,
         recipe: SketchRecipe,
@@ -201,6 +201,7 @@ impl AddQuickOp {
         operation: &str,
         tool: &str,
         params: OpParams,
+        open: crate::open_feeds::OpenFeeds,
     ) -> Result<Self, CommandError> {
         if !matches!(params, OpParams::Contour { .. }) {
             return Err(CommandError::Invalid("a quick op makes a 2D Contour; give 2D Contour parameters".to_owned()));
@@ -213,7 +214,7 @@ impl AddQuickOp {
         profile.apply(world);
         let op = CreateOperation::new(world, operation, tool, SrcRef::Entity(name.clone()), params);
         profile.invert(world);
-        let op = op?;
+        let op = op?.open(open);
         let label = format!("Quick op: {} {name}", recipe.shape());
         let batch = BatchCommand::new(label, vec![Box::new(profile), Box::new(op)]);
         Ok(AddQuickOp { profile: name, operation: operation.to_owned(), batch })

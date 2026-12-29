@@ -191,9 +191,13 @@ fn the_stored_feeds_are_those_of_before_and_the_lower_one_runs() {
             assert_eq!(op(&twin, "F").1, OpenFeeds::default(), "the twin has no mark");
             assert_eq!((stored(&world), feeds(&twin)), (before, before), "{said}: the numbers of before");
             let tool = model::find_by_name(&world, on).and_then(|e| model::tool_of(&world, &e)).expect("tool");
-            let its = cap(&tool, camcraft_app::stock_material::in_force(&world, o.setup.as_deref())).expect("a feed");
-            slips += usize::from(above && its <= 1200.0 && open.feed);
-            above = its > 1200.0;
+            let material = camcraft_app::stock_material::in_force(&world, o.setup.as_deref());
+            let its = cap(&tool, material).expect("a feed");
+            // Only a row that names the material runs above 1200 (#9884).
+            let row = camcraft_app::cutting_rows::row_in(&tool, material).expect("a row");
+            assert!(its <= 1200.0 || row.material.is_some(), "{said}: {its}");
+            slips += usize::from(above && row.feed <= 1200.0 && open.feed);
+            above = row.feed > 1200.0;
             let runs = if open.feed { before.0.min(its) } else { before.0 };
             assert!(open.plunge_feed, "{said}: nobody gave the plunge feed");
             assert_eq!((feed, plunge), (runs, before.1.min(plunge_of(runs.min(its)))), "{said}");

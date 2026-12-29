@@ -79,7 +79,7 @@ impl State {
         match recognize::plan_operation(&self.world, &p, &tool, None) {
             Ok(plan) => {
                 let name = plan.name.clone();
-                self.pending.push_back(CommandKind::CreateOperation {
+                self.pending.push_back(CommandKind::NewOperation {
                     name: plan.name,
                     tool,
                     src: plan.src,

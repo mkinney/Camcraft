@@ -595,6 +595,13 @@ pub enum CommandKind {
         src: SrcRef,
         params: OpParams,
     },
+    /// The same from the start values of the kind: nobody gave its feeds (#9884).
+    NewOperation {
+        name: String,
+        tool: String,
+        src: SrcRef,
+        params: OpParams,
+    },
     /// One undoable batch of hole operations from grouped detection (#6131).
     CreateHoleOperations {
         doc_version: u64,
@@ -2280,14 +2287,11 @@ impl State {
                 tool,
                 src,
                 params,
-            } => match CreateOperation::new(&self.world, &name, &tool, src, params) {
-                Ok(command) => {
-                    self.history.execute(&self.world, command);
-                    self.doc_version += 1;
-                    *self.status = format!("operation {name} created");
-                }
-                Err(err) => self.refuse(ErrorScope::Operation, format!("operation not created: {err}")),
-            },
+            } => self.run_create_operation(&name, CreateOperation::new(&self.world, &name, &tool, src, params)),
+            CommandKind::NewOperation { name, tool, src, params } => {
+                let made = CreateOperation::new(&self.world, &name, &tool, src, params);
+                self.run_create_operation(&name, made.map(|c| c.open(camcraft_app::open_feeds::OpenFeeds::BOTH)));
+            }
             CommandKind::CreateHoleOperations { doc_version, plans } => {
                 self.run_create_hole_operations(doc_version, plans)
             }

@@ -1,6 +1,7 @@
 //! #9636: a face to size that the user changes to another kind, with its page, the operation graph
 //! and an agent. Each chain runs beside a twin whose feeds are given, 1200 and 300: that one is the
-//! operation of before, and the two are the same after each step. Structural only: no golden PNG.
+//! operation of before, and the two store the same after each step. A kind that mills keeps the
+//! marks (#9884) and runs at most the feed of the tool. Structural only: no golden PNG.
 //! Provenance: our own shell harness tests over the app's feed rule.
 
 use camcraft_app::commands::DeleteTool;
@@ -86,14 +87,21 @@ fn pages(given: Value) -> [Page; 2] {
     })
 }
 
-/// One step in the two documents: one operation then, without a mark, that runs `want`.
+/// One step in the two documents: one stored operation then. Ours runs `want`: what is stored, or
+/// less where the kind mills and has a mark.
 fn both(pages: &mut [Page; 2], what: &str, want: Option<(f64, f64)>, step: impl Fn(&mut Page)) {
     pages.iter_mut().for_each(&step);
     let [ours, twin] = &*pages;
     assert_eq!(stored(ours), stored(twin), "{what}");
     let w = &ours.state().world;
     let e = model::find_by_name(w, "F").expect("F");
-    assert_eq!((open_feeds::of(w, &e), model::operation_of(w, &e)), (OpenFeeds::default(), Some(stored(ours))), "{what}");
+    let (open, runs_now) = (open_feeds::of(w, &e), model::operation_of(w, &e).expect("F"));
+    if open == OpenFeeds::default() {
+        assert_eq!(runs_now, stored(ours), "{what}");
+    } else {
+        let (now, before) = (open_feeds::pair(&runs_now.params).expect("a kind that mills"), open_feeds::pair(&stored(ours).params).expect("the same"));
+        assert!(now.0 <= before.0 && now.1 <= before.1, "{what}: {now:?} and {before:?}");
+    }
     if let Some(want) = want {
         assert_eq!(runs(ours), want, "{what}");
     }
@@ -123,7 +131,7 @@ fn same_program(pages: &mut [Page; 2], feeds: [&str; 2]) {
 #[test]
 fn a_feed_of_the_graph_stays_under_an_open_page() {
     let mut p = pages(json!({ "plunge_feed": 90.0 }));
-    both(&mut p, "pocket", Some((1200.0, 90.0)), |h| to_kind(h, |p| matches!(p, OpParams::Pocket { .. })));
+    both(&mut p, "pocket", Some((400.0, 90.0)), |h| to_kind(h, |p| matches!(p, OpParams::Pocket { .. })));
     both(&mut p, "graph", Some((600.0, 90.0)), |h| {
         let OpParams::Pocket { stepdown, .. } = &mut h.state_mut().op_ui.params else { panic!("a pocket") };
         *stepdown = 0.4;

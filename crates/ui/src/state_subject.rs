@@ -186,7 +186,7 @@ impl State {
         self.subject_seen = self.look(seat);
         // A door can open the page of an operation that the queue makes first.
         if let UiTarget::Operation(n) = &self.ui_target
-            && self.pending.iter().any(|c| matches!(c, CommandKind::CreateOperation { name, .. } if name == n))
+            && self.pending.iter().any(|c| matches!(c, CommandKind::CreateOperation { name, .. } | CommandKind::NewOperation { name, .. } if name == n))
         {
             self.subject_seen.lost = Lost::Made;
         }

@@ -1,16 +1,18 @@
 //! #9636: the feeds of an operation that nobody gave ([`OpenFeeds`]), and the feeds that it
 //! runs ([`running`]).
 //!
-//! The stored parameters are the numbers that an operation always had: a face to size
-//! without given feeds stores 1200 and 300 mm/min, and each rule that moves a stored feed
+//! The stored parameters are the numbers that an operation always had: a new one without
+//! given feeds stores 1200 and 300 mm/min, and each rule that moves a stored feed
 //! runs on them as for each other operation. Only what runs is lower: at most the feed
 //! that the tool gives for the material in force, and a quarter of that to plunge. It is
 //! worked out where an operation is read (`model::operation_of`), as the speed is. So a
 //! row, a tool or a material that changes needs no word here, and what runs is never
 //! above the stored number, also where a mark is lost or old.
 //!
-//! Only a Face has the marks. A face to size that becomes another kind runs its stored
-//! numbers, by the rules of that kind.
+//! Each kind that mills has the marks (#9884): a face to size, and each new operation whose
+//! feeds the user did not give (`CreateOperation::open`). They stay in a change of kind while
+//! the new kind mills too. A kind that has its own rule (a Drill, a Thread, a turning kind)
+//! or one feed for the two (a laser cut) takes none.
 //!
 //! A command that writes an operation back reads the stored one
 //! (`model::stored_operation_of`). A door that hands parameters to `EditOperationParams`
@@ -37,7 +39,7 @@ pub const MOST: f64 = 1200.0;
 /// The plunge feed as a share of the cutting feed.
 const PLUNGE_SHARE: f64 = 0.25;
 
-/// Which of the two feeds of a Face nobody gave.
+/// Which of the two feeds of an operation that mills nobody gave.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OpenFeeds {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -47,6 +49,9 @@ pub struct OpenFeeds {
 }
 
 impl OpenFeeds {
+    /// Nobody gave a feed: a new operation from the start values of its kind.
+    pub const BOTH: Self = Self { feed: true, plunge_feed: true };
+
     #[must_use]
     pub fn any(self) -> bool {
         self.feed || self.plunge_feed
@@ -66,10 +71,10 @@ pub fn of(world: &World, entity: &Entity) -> OpenFeeds {
 }
 
 /// Set the marks of the operation `entity`; without a mark it has no component, and only a
-/// Face takes one.
+/// kind that mills takes one.
 pub fn set(world: &World, entity: &Entity, open: OpenFeeds) {
     let view = entity.entity_view(world);
-    if open.any() && view.try_get::<&Operation>(|o| matches!(o.params, OpParams::Face { .. })).unwrap_or_default() {
+    if open.any() && view.try_get::<&Operation>(|o| mills(&o.params)).unwrap_or_default() {
         view.set(open);
     } else {
         view.remove(world.component::<OpenFeeds>());
@@ -88,26 +93,70 @@ fn usable(feed: f64) -> Option<f64> {
 }
 
 /// The most that an open feed runs on `tool` in `material`: the feed of the row in force,
-/// else that of the tool. A tool that states less than 1 mm/min gives 1, because a post
-/// can write less as F0. `None`: the tool states no feed.
+/// else that of the tool. Only a row that names the material gives more than [`MOST`]: nobody
+/// chose the other numbers for it. A tool that states less than 1 mm/min gives 1, because a
+/// post can write less as F0. `None`: the tool states no feed.
 #[must_use]
 pub fn cap(tool: &Tool, material: Option<WorkMaterial>) -> Option<f64> {
-    row_in(tool, material).and_then(|r| usable(r.feed)).or_else(|| usable(tool.feed)).map(|f| f.max(1.0))
+    let row = row_in(tool, material);
+    let named = row.as_ref().filter(|r| r.material.is_some()).and_then(|r| usable(r.feed));
+    let own = || row.as_ref().and_then(|r| usable(r.feed)).or_else(|| usable(tool.feed)).map(|f| f.min(MOST));
+    named.or_else(own).map(|f| f.max(1.0))
 }
 
-/// The cutting and the plunge feed of a Face, the one kind that has marks: a face to size
-/// makes a Face, and a change of kind drops them (`ChangeOperationKind`).
+/// The cutting and the plunge feed of a kind that mills, the kinds that have marks.
+macro_rules! feeds {
+    ($p:expr, $slot:pat => $slot_feeds:expr) => {
+        match $p {
+            OpParams::Face { feed, plunge_feed, .. }
+        | OpParams::Contour { feed, plunge_feed, .. }
+        | OpParams::Pocket { feed, plunge_feed, .. }
+        | OpParams::Adaptive2D { feed, plunge_feed, .. }
+        | OpParams::Offset2D { feed, plunge_feed, .. }
+        | OpParams::VCarve { feed, plunge_feed, .. }
+        | OpParams::Engrave { feed, plunge_feed, .. }
+        | OpParams::Chamfer2D { feed, plunge_feed, .. }
+        | OpParams::Circular { feed, plunge_feed, .. }
+        | OpParams::Slot { feed, plunge_feed, .. }
+        | OpParams::TrochoidalSlot { feed, plunge_feed, .. }
+        | OpParams::Trace { feed, plunge_feed, .. }
+        | OpParams::Bore { feed, plunge_feed, .. }
+        | OpParams::Pocket3D { feed, plunge_feed, .. }
+        | OpParams::Finish3D { feed, plunge_feed, .. }
+        | OpParams::Deburr { feed, plunge_feed, .. }
+        | OpParams::MultiAxisDeburr { feed, plunge_feed, .. }
+        | OpParams::Contour5D { feed, plunge_feed, .. }
+        | OpParams::Parallel5D { feed, plunge_feed, .. }
+        | OpParams::Swarf { feed, plunge_feed, .. }
+        | OpParams::AdvancedSwarf { feed, plunge_feed, .. }
+        | OpParams::RotaryContour { feed, plunge_feed, .. }
+        | OpParams::RotaryParallel { feed, plunge_feed, .. }
+        | OpParams::RotaryOffset { feed, plunge_feed, .. }
+        | OpParams::RotaryFlow { feed, plunge_feed, .. }
+        | OpParams::RotaryGuided { feed, plunge_feed, .. }
+        | OpParams::MultiAxisRough { feed, plunge_feed, .. }
+        | OpParams::Flow5D { feed, plunge_feed, .. }
+        | OpParams::MultiAxisContour { feed, plunge_feed, .. } => Some((feed, plunge_feed)),
+            $slot => Some($slot_feeds),
+            _ => None,
+        }
+    };
+}
+
 fn feeds_mut(p: &mut OpParams) -> Option<(&mut f64, &mut f64)> {
-    match p {
-        OpParams::Face { feed, plunge_feed, .. } => Some((feed, plunge_feed)),
-        _ => None,
-    }
+    feeds!(p, OpParams::SlotUndercut(p) => (&mut p.feed, &mut p.plunge_feed))
 }
 
-/// The cutting and the plunge feed of a Face.
+/// The cutting and the plunge feed of a kind that mills.
 #[must_use]
 pub fn pair(p: &OpParams) -> Option<(f64, f64)> {
-    feeds_mut(&mut p.clone()).map(|(f, d)| (*f, *d))
+    feeds!(p, OpParams::SlotUndercut(p) => (&p.feed, &p.plunge_feed)).map(|(f, d)| (*f, *d))
+}
+
+/// Does the kind of `p` mill, so that its feeds can be open?
+#[must_use]
+pub fn mills(p: &OpParams) -> bool {
+    pair(p).is_some()
 }
 
 /// Write the two feeds of `p`.
@@ -120,7 +169,10 @@ pub fn put(p: &mut OpParams, (feed, plunge): (f64, f64)) {
 /// The feeds that run where `stored` are the stored ones.
 #[must_use]
 pub fn capped((feed, plunge): (f64, f64), open: OpenFeeds, cap: Option<f64>) -> (f64, f64) {
-    let Some(cap) = cap else { return (feed, plunge) };
+    let Some(cap) = cap else {
+        // A row of another tool can have left more than the start value.
+        return (if open.feed { feed.min(MOST) } else { feed }, plunge);
+    };
     let runs = if open.feed { feed.min(cap) } else { feed };
     (runs, if open.plunge_feed { plunge.min(plunge_of(runs.min(cap))) } else { plunge })
 }
@@ -194,6 +246,25 @@ pub fn running(world: &World, mut op: Operation, open: OpenFeeds) -> Operation {
     let (tool, setup) = (op.tool.clone(), op.setup.clone());
     lower(world, &mut op.params, open, &tool, setup.as_deref());
     op
+}
+
+/// The words for an operation whose feed nobody gave, on a tool that states none (#9884): it
+/// runs the start value.
+#[must_use]
+pub fn no_feed_advice(world: &World, name: &str) -> Option<String> {
+    let entity = model::find_by_name(world, name)?;
+    let op = model::operation_of(world, &entity).filter(|_| of(world, &entity).feed)?;
+    let (feed, _) = pair(&op.params)?;
+    if model::find_by_name(world, &op.tool).is_none() || cap_of(world, &op.tool, op.setup.as_deref()).is_some() {
+        return None;
+    }
+    let unit = crate::units::of(world);
+    Some(format!(
+        "the tool '{}' states no feed, so {name} runs the start value of {} {}: give the feed of the operation or of the tool",
+        op.tool,
+        crate::units::feed(feed, unit),
+        unit.feed_suffix()
+    ))
 }
 
 /// Which of the two feeds of `p` stands at the address `at`: for a field of a page, which

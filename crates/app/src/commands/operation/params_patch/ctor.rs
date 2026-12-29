@@ -14,6 +14,7 @@ use serde_json::Value;
 use super::fields::split_spindle_rpm;
 use crate::commands::{CommandError, CreateOperation, EditOperationParams};
 use crate::model;
+use crate::open_feeds::{self, OpenFeeds};
 use crate::operation::{OpParams, SrcRef};
 
 /// Does the patch name an entry (#3863)?
@@ -46,7 +47,7 @@ fn read_patch(
 
 impl CreateOperation {
     /// A new operation from the draft `seed` and an optional params patch
-    /// over it. The patch's tool diameter seeds a rest group that is turned
+    /// over it. A feed that the patch does not name is open (#9884). The patch's tool diameter seeds a rest group that is turned
     /// on; a patch that names `entry` keeps it as stated (#3863).
     pub fn with_params_patch(
         world: &World,
@@ -57,7 +58,7 @@ impl CreateOperation {
         patch: Option<&Value>,
     ) -> Result<Self, CommandError> {
         let Some(patch) = patch else {
-            return Self::with_named_entry(world, name, tool, src, seed, false);
+            return Ok(Self::with_named_entry(world, name, tool, src, seed, false)?.open(OpenFeeds::BOTH));
         };
         let (rpm, rest) = split_spindle_rpm(patch).map_err(CommandError::Needs)?;
         // #9631: a turning seed feeds per turn, at the speed that the patch states.
@@ -66,7 +67,8 @@ impl CreateOperation {
             None => seed,
         };
         let params = if states_nothing(&rest) { seed } else { read_patch(&seed, &rest, tool_diameter(world, tool))? };
-        Self::with_spindle_rpm(world, name, tool, src, params, rpm.flatten(), names_entry(&rest))
+        let cmd = Self::with_spindle_rpm(world, name, tool, src, params, rpm.flatten(), names_entry(&rest))?;
+        Ok(cmd.open(OpenFeeds::BOTH.without(open_feeds::named(&rest))))
     }
 }
 
@@ -95,6 +97,6 @@ impl EditOperationParams {
             None => Self::with_named_entry(world, key, next, names_entry(&rest)),
         }?;
         // #9636: a feed that the patch names is given, also with the number that runs.
-        Ok(cmd.giving(crate::open_feeds::named(&rest)))
+        Ok(cmd.giving(open_feeds::named(&rest)))
     }
 }
