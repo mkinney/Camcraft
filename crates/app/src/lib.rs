@@ -285,6 +285,7 @@ pub mod stock_sim;
 // #1094: the model that is only the stock's source is not the part.
 pub mod stock_source;
 pub mod stock_material;
+pub mod stock_one_piece;
 pub mod stock_proposal;
 // #1538: fit-to-models measures the parts, never the fixtures.
 pub mod stock_fit;

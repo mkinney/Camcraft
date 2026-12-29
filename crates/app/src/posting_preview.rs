@@ -25,6 +25,8 @@ pub(super) struct Gated {
     /// #8467: the fixtures the real faces judged and the post accepted,
     /// as warning text for the post's warning channel.
     pub mesh_judged: Vec<String>,
+    /// #9632: the setups with no material on a piece that has one, as warning text.
+    pub one_piece: Vec<String>,
 }
 
 /// The gate of a single-file post through the script `cps` (`label`
@@ -85,7 +87,7 @@ pub(super) fn gate(
     // #8467: the mesh-judged warnings of the accepted post ride the gate's
     // own run - one scan, no second history read.
     let mesh_judged = crate::posting_mesh_judged::texts(world, &report, &mount.setups);
-    Ok(Gated { mount, records, not_judged: report.not_judged, setup, mesh_judged })
+    Ok(Gated { mount, records, not_judged: report.not_judged, setup, mesh_judged, one_piece: report.one_piece.texts(None) })
 }
 
 /// Whether the post indexes a trunnion to each setup, so that one work
@@ -122,6 +124,8 @@ pub struct ProgramContext {
     pub machine: Value,
     pub setup: Option<String>,
     pub not_judged: Option<String>,
+    /// #9632: the warnings of a setup with no material on a piece that has one.
+    pub one_piece: Vec<String>,
 }
 
 /// Read the document stream and its coverage message after the post gate.
@@ -139,5 +143,6 @@ pub(crate) fn context_or_refused(world: &World, cps: &str, label: Option<&str>) 
         machine: mounts::posted_machine_for(&gated.mount.machine)?,
         setup: gated.setup,
         not_judged: gated.not_judged,
+        one_piece: gated.one_piece,
     })
 }
