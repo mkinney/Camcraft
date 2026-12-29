@@ -3003,12 +3003,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 max_tilt_deg: Some(*max_tilt_deg),
             };
             let shank = (*shank_avoid).then(|| shank_of(&tool));
-            let path = crate::multiaxis::contour_curve(
-                &chains,
-                &material.facets,
-                &cp,
-                &axis,
-                shank.as_ref(),
+            // #9418: a leaned cut leaves round the stock that stands over it.
+            let raw = super::contour_leave::RawStock::of(stock_facets.as_deref(), stock_region_gen.as_ref(), analytic_stock, material.excess);
+            let path = crate::multiaxis::contour_curve_in(
+                &chains, &material.facets, &cp, &axis, shank.as_ref(),
+                crate::multiaxis::LeaveStock { raw: raw.solids(), open: &mut |centre| raw.cut_over(centre, d * 0.5, &mut verify_prior) },
             )?;
             super::plunge_solid::audit_posed(
                 "Multi-Axis Contour", tool.center_cutting, stock_facets.as_deref(), m_gen, frame.as_ref(), &path, d * 0.5,

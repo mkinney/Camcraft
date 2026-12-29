@@ -286,6 +286,7 @@ fn boundary_chain_error(error: boundary_chains::BoundaryError) -> GenError {
     }
 }
 mod contour_open;
+mod contour_leave;
 // The Limit boundary of a 2D Contour: its rings cut only inside it.
 mod contour_limit;
 mod contour_sketch_pick;
