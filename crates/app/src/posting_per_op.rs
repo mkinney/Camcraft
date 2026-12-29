@@ -254,12 +254,12 @@ fn post_per_op_with(
     }
     drop(by_setup);
     // #1174: the workholding clause reads each op's own script's dialect
-    // (keyed by effective setup name, as `script` is); unreadable reads
-    // as undeclared - the stricter reading.
+    // (keyed by effective setup name, as `script` is), #9837 its tool tip
+    // control; unreadable takes the stricter reading.
     let voice = |declared: Option<&str>| {
         let setup = crate::setup::effective(world, declared).unwrap_or_default();
-        script(&setup).map_or(crate::post::dialect::WorkVoice::Undeclared, |(_, c)| {
-            crate::post::dialect::work_voice(&c).unwrap_or(crate::post::dialect::WorkVoice::Undeclared)
+        script(&setup).map_or(crate::post::dialect::ScriptVoice::UNREADABLE, |(_, c)| {
+            crate::post::dialect::script_voice(&c).unwrap_or(crate::post::dialect::ScriptVoice::UNREADABLE)
         })
     };
     let mut report = crate::posting::verification_report_by(world, &voice);

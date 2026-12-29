@@ -541,6 +541,9 @@ mod swing_chain;
 // #5455: where the swing clauses measure from.
 #[path = "posting_swing_pivot.rs"]
 pub mod swing_pivot;
+// #9837: a tilt about a line that the WCS origin is not on.
+#[path = "posting_pivot_line.rs"]
+pub mod pivot_line;
 #[path = "posting_section_mode.rs"]
 mod section_mode;
 // #1973: the fixture track reads how the post runs an op's section.
@@ -882,12 +885,12 @@ pub fn verification_report(world: &World) -> GateReport {
     verification_report_by(world, &crate::setup_workholding::mounted_voices(world))
 }
 
-/// [`verification_report`] with the workholding clause (#1174) judged
-/// for the post scripts that will actually run: `voice` names the
-/// dialect of the script each operation's setup context posts through
+/// [`verification_report`] with the workholding clause (#1174) and the
+/// rotary line clause (#9837) judged for the post scripts that will
+/// actually run: `voice` says what the manifest declares of the script each operation's setup context posts through
 /// (an explicit script: the same for every op).
 #[must_use]
-pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> post::dialect::WorkVoice) -> GateReport {
+pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> post::dialect::ScriptVoice) -> GateReport {
     use GateProblemKind as K;
     let mut gate = GateReport::default();
 
@@ -932,7 +935,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     gate.add(K::PostOptions, crate::setup_post_options::program_problems(world));
     // #1031/#1174: the work spindle over a setup's workholding maximum,
     // by name - judged for the post dialect each op runs through.
-    gate.add(K::WorkholdingRpm, crate::setup_workholding::program_problems_by(world, voice));
+    gate.add(K::WorkholdingRpm, crate::setup_workholding::program_problems_by(world, &|declared| voice(declared).work));
     // #3070: a sheet job's allowance floor and clamp plane, by name.
     gate.add(K::SheetJob, crate::sheet_job::program_problems(world));
     // #3406 / #4486: a part-in-spindle setup - its collet's rating, a tool
@@ -957,6 +960,8 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     gate.add(K::IndexSwing, index_swing::index_swing_problems(world));
     // #5455: a swing about a WCS origin nobody placed on the pivot: refused.
     gate.add(K::SwingPivot, swing_pivot::not_stated(world));
+    // #9837: ... and a tilt about a pivot that the setup states elsewhere.
+    gate.add(K::SwingPivot, pivot_line::problems(world, &|declared| voice(declared).tip_control));
     // #1107: ... and the work it sweeps clears the face the rotary
     // stands on and the fixed fixtures over its length.
     let standing = swing_standing::standing_problems(world);

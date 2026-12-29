@@ -25,6 +25,7 @@ millSpindleReverse = true; // reads PARAM MillSpindle (#988): M4 for a left-hand
 fineBoring = true;         // #2886: writes G76 with Q only along the machine's stated spindle.fine_bore_shift (the direction parameter No. 5101 sets); any other shift is refused
 wcsRotation = true;        // #760: writes G68 X0. Y0. R / G69 in Control mode from PARAM WcsYaw & WcsRotationMode
 uprightReturn = true;      // #3477: uprightAfterTilt() retracts (G28 Z or G53 Z) and writes the rotaries to zero at each section after a tilted section (#3466); pinned by upright_after_tilt.rs
+toolTipControl = true;     // #9837: each tilted section is written under G43.4 (tilt()), on a machine whose rtcp is true only; the gate then lets a WCS origin off the rotary line post
 programUnits = "mm inch"; // #902: writes the document's unit (postOptions.Units), G21 / G20
 endUnits = "G20 G21";     // #2189: switches end units before M30 when asked
 

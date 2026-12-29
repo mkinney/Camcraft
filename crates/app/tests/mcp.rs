@@ -99,6 +99,7 @@ mod laser_profile;
 // #6462: Rotary Guided over MCP.
 #[path = "mcp/rotary_guided.rs"]
 mod rotary_guided;
+#[path = "mcp/pivot_off_line.rs"] mod pivot_off_line; // #9837: a tilt about a line that the WCS origin is not on
 // #7479: Rotary Offset's level end over MCP and in the file.
 #[path = "mcp/rotary_offset_level_exit.rs"]
 mod rotary_offset_level_exit;

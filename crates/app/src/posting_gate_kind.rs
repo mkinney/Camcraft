@@ -63,7 +63,7 @@ pub enum GateProblemKind {
     ChipLoad,
     /// #804: the retracted tool against what an A index sweeps.
     IndexSwing,
-    /// #5455: a swing about a WCS origin that is not on the pivot.
+    /// #5455, #9837: a swing or a tilt about a WCS origin that is not on the pivot.
     SwingPivot,
     /// #1107: the swept work against the rotary's face and fixed fixtures.
     SwingStanding,

@@ -326,7 +326,7 @@ fn post_each(
     // otherwise each op's own mount's post (the scripts read above).
     let mut report = match explicit {
         Some((_, c)) => {
-            let voice = crate::post::dialect::work_voice(c).map_err(|e| format!("post engine: {}", e.shown()))?;
+            let voice = crate::post::dialect::script_voice(c).map_err(|e| format!("post engine: {}", e.shown()))?;
             let mut report = crate::posting::verification_report_by(world, &|_| voice);
             // PR #5824 review: the opening traverse in THIS script's order.
             report.add(GateProblemKind::DoNotTouch, crate::operation::avoid::script_avoid_problems(world, &|_| Some(c.to_owned())));
