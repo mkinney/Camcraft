@@ -38,7 +38,7 @@ fn judged(solid: &Mesh, moves: Vec<Move>, prior: Option<&Dexel>) -> Vec<Warning>
         ..Default::default()
     };
     let columns = prior.map(Columns::of_grid);
-    let stock = StandingStock { solid: Some(&solid.facets), outline: Some(&outline), prior: columns.as_ref() };
+    let stock = StandingStock { solid: Some(&solid.facets), fills: Some(&solid.facets), outline: Some(&outline), facets: Some(&solid.facets), prior: columns.as_ref() };
     let mut w = Vec::new();
     rapid_stack_hits(&path, &cx, &[], &rapid_stack_suspects(&path, &cx, Some(&solid.facets)), &stock, &mut w);
     w

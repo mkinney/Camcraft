@@ -193,6 +193,24 @@ fn a_block_that_leans_says_that_its_box_is_the_room_it_takes() {
     }
 }
 
+/// The bar DIA 90, Z -2 to 18 round X 10, turned about X or Y. Each point of its two
+/// rims is written out here: 45 is the radius, and -2 and 18 are the ends of the axis.
+#[test]
+fn a_bar_that_is_turned_about_x_or_y_takes_the_room_of_its_two_rims() {
+    for deg in [30.0, 45.0, 90.0] {
+        let (s, c) = f64::to_radians(deg).sin_cos();
+        let about_x = ([-35.0, -45.0 * c - 18.0 * s, -45.0 * s - 2.0 * c], [55.0, 45.0 * c + 2.0 * s, 45.0 * s + 18.0 * c]);
+        let about_y = ([-35.0 * c - 2.0 * s, -45.0, -55.0 * s - 2.0 * c], [55.0 * c + 18.0 * s, 45.0, 35.0 * s + 18.0 * c]);
+        for (turn, (lo, hi), axis) in [([deg, 0.0, 0.0], about_x, "Y"), ([0.0, deg, 0.0], about_y, "X")] {
+            let stock = stock_of(&turned(BAR, turn, false).0, "Setup2");
+            reads(&stock, "uncut    min", lo, hi);
+            let square = deg == 90.0;
+            assert_eq!(stock.contains(&format!("LENGTH 20.000 along {axis}")), square, "{turn:?}: {stock}");
+            assert_eq!(stock.contains("leans"), !square, "{turn:?}: {stock}");
+        }
+    }
+}
+
 /// The block of Setup1 is corrected after Setup2 got its copy of 20 high.
 #[test]
 fn the_sheet_has_the_block_that_is_taken_over_and_not_the_old_copy() {
@@ -216,6 +234,38 @@ fn the_sheet_has_the_block_that_is_taken_over_and_not_the_old_copy() {
     put(&world, &mut h, "Setup1", high(19.0), 10.0);
     let own = stock_of(&world, "Setup2");
     assert!(own.contains("entity   Setup2/Stock\n") && own.contains("Z 20.000") && own.contains("placed at"), "{own}");
+}
+
+/// #8681: Setup1 has no cut. Setup2 takes the stock over and has the only Face.
+/// The stock grid and the incoming stock start from the block of Setup1, the
+/// same block as `effective_stock_aabb`, not from the old copy.
+#[test]
+fn a_taken_over_stock_with_no_earlier_cut_starts_from_the_source_block() {
+    let (world, mut h) = turned(PLATE, [0.0; 3], false);
+    put(&world, &mut h, "Setup1", StockShape::Box { dx: 90.0, dy: 70.0, dz: 25.0 }, 10.0);
+    h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate"));
+    add_face(&world, &mut h, "Face2", 16.5);
+    let eff = setup_stock::effective_stock_aabb(&world, Some("Setup2")).expect("source");
+    let (lo, hi) = camcraft_app::stock_sim::stock_bounds(&world, Some("Setup2")).expect("grid");
+    let inc = setup_stock::incoming(&world, "Setup2").expect("incoming");
+    let solid = camcraft_app::stock_sim::stock_grid(&world, Some("Setup2"), 2.0).expect("solid");
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-3;
+    let same = |a: [f64; 3], b: [f64; 3]| (0..3).all(|k| near(a[k], b[k]));
+    assert!(
+        same([lo.x, lo.y, lo.z], [eff.min.x, eff.min.y, eff.min.z]) && same([hi.x, hi.y, hi.z], [eff.max.x, eff.max.y, eff.max.z]),
+        "grid {lo:?}..{hi:?}, source {:?}..{:?}",
+        eff.min,
+        eff.max
+    );
+    assert!(
+        same(inc.min, [eff.min.x, eff.min.y, eff.min.z]) && same(inc.max, [eff.max.x, eff.max.y, eff.max.z]),
+        "incoming {:?}..{:?}, source {:?}..{:?}",
+        inc.min,
+        inc.max,
+        eff.min,
+        eff.max
+    );
+    assert!(near(solid.stock_z, eff.max.z), "solid top {}, source {}", solid.stock_z, eff.max.z);
 }
 
 /// An empty setup between, with an own older block: the simulation reads its top, and the

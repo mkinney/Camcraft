@@ -37,16 +37,20 @@ fn hop(y: f64, z: f64) -> Move {
 
 /// The findings on `moves` over the block, with `prior` ahead of them.
 fn judged(moves: Vec<Move>, mode: Mode, solid_known: bool, prior: Option<&Dexel>) -> Vec<Warning> {
-    judged_with(&TOOL, moves, mode, solid_known, prior)
+    judged_on(moves, mode, solid_known.then_some(&block().0.facets[..]), prior)
 }
 
-fn judged_with(tool: &ToolGeom, moves: Vec<Move>, mode: Mode, solid_known: bool, prior: Option<&Dexel>) -> Vec<Warning> {
-    let (solid, outline) = block();
+/// [`judged`] with `facets` as the known solid of the block.
+fn judged_on(moves: Vec<Move>, mode: Mode, facets: Option<&[Triangle]>, prior: Option<&Dexel>) -> Vec<Warning> {
+    judged_with(&TOOL, moves, mode, facets, prior)
+}
+
+fn judged_with(tool: &ToolGeom, moves: Vec<Move>, mode: Mode, facets: Option<&[Triangle]>, prior: Option<&Dexel>) -> Vec<Warning> {
+    let (_, outline) = block();
     let path = Toolpath::new(moves);
     let cx = VerifyContext { stock: Some(&outline), tool, mode, stock_top_z: 30.0, clearance_z: 50.0, gouge_tol: 0.01, z_tol: 1e-3, ..Default::default() };
-    let facets = solid_known.then_some(&solid.facets[..]);
     let columns = prior.map(Columns::of_grid);
-    let stock = StandingStock { solid: facets, outline: Some(&outline), prior: columns.as_ref() };
+    let stock = StandingStock { solid: facets, fills: facets, outline: Some(&outline), facets, prior: columns.as_ref() };
     let mut w = Vec::new();
     rapid_stack_hits(&path, &cx, &[], &rapid_stack_suspects(&path, &cx, facets), &stock, &mut w);
     w
@@ -83,6 +87,80 @@ fn a_stock_with_no_known_solid_is_read_by_its_outline() {
     let raw = |y: f64| judged(vec![hop(y, 12.0)], Mode::Boundary, false, None);
     assert_eq!(raw(24.0), hit(0));
     assert_eq!(raw(32.0), vec![]);
+}
+
+/// An open shell bounds nothing: the floor of the block alone lies under the
+/// holder, and it is no proof that the block is not there.
+#[test]
+fn an_open_shell_is_read_by_its_outline() {
+    let floor: Vec<Triangle> = block().0.facets.iter().filter(|t| [t.a.z, t.b.z, t.c.z] == [0.0; 3]).copied().collect();
+    assert_eq!(floor.len(), 2, "the floor alone");
+    assert_eq!(judged_on(vec![hop(24.0, 12.0)], Mode::Boundary, Some(&floor), None), hit(0));
+}
+
+/// #9350: an outline from slices ends 2.6 mm inside a block on its edge. The
+/// facets show the rest, with a known solid and without one, and the cuts of
+/// this path before the rapid still count.
+#[test]
+fn the_shadow_of_the_facets_is_stock_past_the_outline() {
+    let (_, outline) = block();
+    // Its widest line is at Y22.6, Z14, and the outline ends at Y20.
+    let p = |x: f64, y: f64, z: f64| Point3::new(x, y, z);
+    let ring = [(0.0, -8.6), (22.6, 14.0), (0.0, 36.6), (-22.6, 14.0)];
+    let mut facets = Vec::new();
+    for k in 0..4 {
+        let ((y0, z0), (y1, z1)) = (ring[k], ring[(k + 1) % 4]);
+        facets.push(Triangle::new(p(-17.0, y0, z0), p(17.0, y1, z1), p(17.0, y0, z0)));
+        facets.push(Triangle::new(p(-17.0, y0, z0), p(-17.0, y1, z1), p(17.0, y1, z1)));
+    }
+    for (x, flip) in [(17.0, false), (-17.0, true)] {
+        for (b, c) in [(1, 2), (2, 3)] {
+            let (b, c) = if flip { (c, b) } else { (b, c) };
+            let at = |k: usize| p(x, ring[k].0, ring[k].1);
+            facets.push(Triangle::new(at(0), at(b), at(c)));
+        }
+    }
+    let run = |moves: Vec<Move>, known: bool, shadow: bool| {
+        let path = Toolpath::new(moves);
+        let cx = VerifyContext { stock: Some(&outline), tool: &TOOL, mode: Mode::Boundary, stock_top_z: 36.6, clearance_z: 50.0, gouge_tol: 0.01, z_tol: 1e-3, ..Default::default() };
+        let solid = known.then_some(&facets[..]);
+        let stock = StandingStock { solid, fills: None, outline: Some(&outline), facets: shadow.then_some(&facets[..]), prior: None };
+        let mut w = Vec::new();
+        rapid_stack_hits(&path, &cx, &[], &rapid_stack_suspects(&path, &cx, solid), &stock, &mut w);
+        w
+    };
+    // The holder starts at Z12, 2 mm under the widest line.
+    for known in [true, false] {
+        for deep in [0.1, 1.0, 2.0] {
+            assert_eq!(run(vec![hop(32.6 - deep, 0.0)], known, true), hit(0), "known {known}, {deep} mm in it");
+        }
+        assert_eq!(run(vec![hop(32.6 + 0.5, 0.0)], known, true), vec![], "known {known}, clear of it");
+    }
+    assert_eq!(run(vec![hop(31.6, 0.0)], true, false), vec![], "the outline alone misses it");
+    let mut cut: Vec<Move> = (0..6).map(|k| 19.0 + f64::from(k)).map(|y| go(MoveKind::Feed, (-25.0, y, 0.0), (25.0, y, 0.0))).collect();
+    cut.push(hop(31.6, 0.0));
+    assert!(!run(cut, true, true).contains(&hit(6)[0]), "this path cut the edge away");
+}
+
+/// A sloped rapid is read level at its low end: the holder is under the top of
+/// the block where it gets to it, and over it at the high end.
+#[test]
+fn a_sloped_rapid_is_read_at_its_low_end() {
+    for (from, to) in [(12.0, 40.0), (40.0, 12.0)] {
+        let sloped = go(MoveKind::Rapid, (-30.0, 24.0, from), (30.0, 24.0, to));
+        assert_eq!(judged(vec![sloped], Mode::Boundary, true, None), hit(0), "Z{from} to Z{to}");
+    }
+    let over = go(MoveKind::Rapid, (-30.0, 24.0, 18.0), (30.0, 24.0, 40.0));
+    assert_eq!(judged(vec![over], Mode::Boundary, true, None), vec![], "the low end is over the block");
+}
+
+/// With no known solid, a hop that is clear of the outline is named only when
+/// it takes more cells than the law reads.
+#[test]
+fn a_hop_over_too_many_cells_is_named() {
+    let away = |end: f64| judged(vec![go(MoveKind::Rapid, (30.0, -30.0, 12.0), (end, end, 12.0))], Mode::Boundary, false, None);
+    assert_eq!(away(300.0), vec![], "read, and clear");
+    assert_eq!(away(800.0), hit(0), "too many cells to read");
 }
 
 #[test]
@@ -171,7 +249,7 @@ fn a_rapid_that_another_law_named_gets_one_word() {
     let (solid, outline) = block();
     let path = Toolpath::new(vec![hop(24.0, 12.0)]);
     let cx = VerifyContext { stock: Some(&outline), tool: &TOOL, mode: Mode::Boundary, stock_top_z: 30.0, z_tol: 1e-3, ..Default::default() };
-    let stock = StandingStock { solid: Some(&solid.facets), outline: None, prior: None };
+    let stock = StandingStock { solid: Some(&solid.facets), fills: None, outline: None, facets: None, prior: None };
     for named in [Warning::RapidInStock { at: 0 }, hit(0).remove(0)] {
         let mut w = vec![named];
         rapid_stack_hits(&path, &cx, &[], &[0], &stock, &mut w);
@@ -192,16 +270,102 @@ fn feeds_vertical_and_leaning_rapids_and_other_laws_modes_are_not_read() {
     }
 }
 
+/// The suspects over the box of 34 x 40 x 30 that `solids` with `error` leave,
+/// for hops along Y20 + `over` at Z12.
+fn left(solids: &[Vec<Triangle>], error: f64, over: &[f64]) -> Vec<usize> {
+    let path = Toolpath::new(over.iter().map(|o| hop(20.0 + o, 12.0)).collect());
+    let cx = VerifyContext { tool: &TOOL, stock_top_z: 30.0, gouge_tol: 0.0, z_tol: 1e-3, ..Default::default() };
+    let all: Vec<usize> = (0..over.len()).collect();
+    rapid_stack_unproved(&path, &cx, solids, error, &all)
+}
+
+/// The holder, radius 10, against a true solid that ends at Y15.
+#[test]
+fn a_rapid_that_clears_each_true_solid_is_no_suspect() {
+    let to = |y: f64, z: f64| cube(Point3::new(-17.0, -20.0, 0.0), Point3::new(17.0, y, z)).facets.to_vec();
+    assert_eq!(left(&[to(15.0, 30.0)], 0.0, &[4.9, 5.1]), vec![0], "0.1 mm in it, 0.1 mm clear of it");
+    assert_eq!(left(&[to(15.0, 30.0)], 0.2, &[5.1, 5.3]), vec![0], "the true stock can stand 0.2 mm past the mesh");
+    assert_eq!(left(&[to(20.0, 23.9)], 0.0, &[0.0]), Vec::<usize>::new(), "the holder rides over a low solid at Z24");
+    assert_eq!(left(&[to(20.0, 23.9)], 0.2, &[0.0]), vec![0], "and not with an error of 0.2 mm");
+    assert_eq!(left(&[to(15.0, 30.0), to(18.0, 30.0)], 0.0, &[5.1, 8.1]), vec![0], "each solid counts");
+}
+
+#[test]
+fn a_shape_that_is_not_proved_keeps_each_suspect() {
+    let solid = cube(Point3::new(-17.0, -20.0, 0.0), Point3::new(17.0, 0.0, 30.0)).facets.to_vec();
+    let clear = [0.0, 1.0];
+    assert_eq!(left(std::slice::from_ref(&solid), 0.0, &clear), Vec::<usize>::new(), "a closed shell");
+    let open = solid[1..].to_vec();
+    assert_eq!(left(&[], 0.0, &clear), vec![0, 1], "no solid");
+    assert_eq!(left(&[Vec::new()], 0.0, &clear), vec![0, 1], "no facet");
+    assert_eq!(left(&[solid.clone(), open], 0.0, &clear), vec![0, 1], "one open shell");
+    for error in [f64::NAN, f64::INFINITY, -1.0] {
+        assert_eq!(left(std::slice::from_ref(&solid), error, &clear), vec![0, 1], "error {error}");
+    }
+}
+
+/// #9281: what [`Reads::Whole`] names on the uncut block, with the solid read first as for a copy.
+fn whole(moves: Vec<Move>, mode: Mode) -> Vec<Warning> {
+    whole_with(&TOOL, moves, mode)
+}
+
+fn whole_with(tool: &ToolGeom, moves: Vec<Move>, mode: Mode) -> Vec<Warning> {
+    let path = Toolpath::new(moves);
+    let cx = VerifyContext { tool, mode, stock_top_z: 30.0, clearance_z: 50.0, gouge_tol: 0.01, z_tol: 1e-3, ..Default::default() };
+    let low = rapid_suspects(&path, &cx, None, Reads::Whole);
+    let struck = rapid_unproved(&path, &cx, &[block().0.facets.to_vec()], 0.0, &low, Reads::Whole);
+    let grid = grid(0.375, |_| false);
+    let mut w = Vec::new();
+    rapid_hits(&path, &cx, &[], (&struck, Reads::Whole), &StandingStock { solid: None, fills: None, outline: None, facets: None, prior: Some(&Columns::of_grid(&grid)) }, &mut w);
+    w
+}
+
+/// A rapid straight down and the cutter on a lateral one are read, with the cuts of the path before them. A rapid straight up is not.
+#[test]
+fn the_whole_tool_is_read_on_a_rapid_down_and_on_a_lateral_one() {
+    let at = |y: f64, from: f64, to: f64| go(MoveKind::Rapid, (0.0, y, from), (0.0, y, to));
+    let cutter = |at: usize| vec![Warning::RapidInStock { at }];
+    for mode in [Mode::Boundary, Mode::Undercut] {
+        assert_eq!(whole(vec![at(0.0, 50.0, 12.0)], mode), cutter(0), "{mode:?}: the cutter goes down in the block");
+        assert_eq!(whole(vec![at(24.0, 50.0, 12.0)], mode), hit(0), "{mode:?}: only the holder is over the edge");
+        assert_eq!(whole(vec![at(30.1, 50.0, 12.0)], mode), vec![], "{mode:?}: beside the block");
+        assert_eq!(whole(vec![at(0.0, 50.0, 30.0)], mode), vec![], "{mode:?}: down to the top");
+        assert_eq!(whole(vec![at(0.0, 12.0, 50.0)], mode), vec![], "{mode:?}: up");
+        assert_eq!(whole(vec![hop(0.0, 28.0)], mode), cutter(0), "{mode:?}: a hop 2 mm under the top");
+    }
+    let peck = |low: f64| vec![go(MoveKind::Plunge, (0.0, 0.0, 31.0), (0.0, 0.0, 20.0)), at(0.0, 20.0, 31.0), at(0.0, 31.0, low)];
+    assert_eq!(whole(peck(21.0), Mode::Boundary), vec![], "back into its own hole");
+    assert_eq!(whole(peck(19.0), Mode::Boundary), cutter(2), "1 mm under its own floor");
+    assert_eq!(whole(vec![at(0.0, 50.0, 12.0)], Mode::Rotary), vec![], "another law has the rapids of a rotary path");
+}
+
 /// #9059: a nose radius alone does not make a turned path. A boring bar on a
 /// mill is read; a ride on the nose centre (`Envelope`) is not.
 #[test]
 fn a_boring_bar_with_a_nose_radius_is_read_and_a_turning_ride_is_not() {
+    let solid = block().0.facets;
     for nose_radius in [0.0, 0.4, 2.0] {
         let bar = ToolGeom { nose_radius, ..TOOL };
         for (mode, named) in [(Mode::Boundary, true), (Mode::Area, true), (Mode::Envelope, nose_radius == 0.0), (Mode::Revolve, false)] {
             let expected = if named { hit(0) } else { vec![] };
-            assert_eq!(judged_with(&bar, vec![hop(24.0, 12.0)], mode, true, None), expected, "{mode:?}, nose {nose_radius}");
-            assert_eq!(judged_with(&bar, vec![hop(30.1, 12.0)], mode, true, None), vec![], "clear, {mode:?}, nose {nose_radius}");
+            assert_eq!(judged_with(&bar, vec![hop(24.0, 12.0)], mode, Some(&solid), None), expected, "{mode:?}, nose {nose_radius}");
+            assert_eq!(judged_with(&bar, vec![hop(30.1, 12.0)], mode, Some(&solid), None), vec![], "clear, {mode:?}, nose {nose_radius}");
+        }
+    }
+}
+
+/// #9059: the same where the whole tool is read, at a copy of a pattern folder. The cutter counts in each of these modes.
+#[test]
+fn the_holder_of_a_boring_bar_with_a_nose_is_read_at_a_copy() {
+    let down = |y: f64| vec![go(MoveKind::Rapid, (0.0, y, 50.0), (0.0, y, 12.0))];
+    for nose_radius in [0.0, 0.4, 2.0] {
+        let bar = ToolGeom { nose_radius, ..TOOL };
+        for (mode, holder) in [(Mode::Boundary, true), (Mode::Envelope, nose_radius == 0.0)] {
+            let expected = if holder { hit(0) } else { vec![] };
+            assert_eq!(whole_with(&bar, vec![hop(24.0, 12.0)], mode), expected, "{mode:?}, nose {nose_radius}: a hop");
+            assert_eq!(whole_with(&bar, down(24.0), mode), expected, "{mode:?}, nose {nose_radius}: down beside the block");
+            assert_eq!(whole_with(&bar, down(30.1), mode), vec![], "{mode:?}, nose {nose_radius}: clear");
+            assert_eq!(whole_with(&bar, down(0.0), mode), vec![Warning::RapidInStock { at: 0 }], "{mode:?}, nose {nose_radius}: the cutter");
         }
     }
 }

@@ -27,6 +27,8 @@ use camcraft_app::verify::Warning;
 
 /// The stack over the 8 mm flute: (shank diameter, shank length, holder diameter).
 pub(super) type Stack = (f64, f64, f64);
+/// The findings of the drill, its hole-to-hole rapid, and what the post says.
+type Found = (Vec<Warning>, usize, Result<(), String>);
 pub(super) const HOLDER: Stack = (6.0, 4.0, 20.0);
 const SHANK: Stack = (12.0, 30.0, 12.0);
 const NARROW: Stack = (6.0, 30.0, 6.0);
@@ -37,6 +39,12 @@ const WALL: (&str, f64, f64) = ("Slot3", 0.0, 40.0);
 
 pub(super) fn catalog_tool(name: &str) -> Tool {
     catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog")
+}
+
+/// The 6 mm mill of the cuts ahead: 30 mm of flute and a shank as thin as the
+/// cutter, so that its own stack stays clear of the 20 mm deep walls (#9000).
+pub(super) fn long_mill() -> Tool {
+    Tool { flute_len: 30.0, shank_d: 6.0, shank_len: 30.0, ..catalog_tool("EM-0600-4FL") }
 }
 
 /// A channel along Y at `x`, from Y 0 out over the edge at Y 20, down to Z 10.
@@ -124,22 +132,23 @@ struct Job<'a> {
     stack: Stack,
     y: f64,
     hop: f64,
+    /// The recorded chord of the part.
+    chord: Option<f64>,
 }
 
-/// The findings of the drill, its hole-to-hole rapid, and what the post says.
-fn run(job: &Job) -> (Vec<Warning>, usize, Result<(), String>) {
+fn run(job: &Job) -> Found {
     let (shank_d, shank_len, holder_d) = job.stack;
     let world = camcraft_app::world::new_world();
     let mut history = History::default();
     let stock = StockShape::Box { dx: job.dx, dy: 40.0, dz: 30.0 };
     history.execute(&world, SetStock::new(&world, stock, Default::default()).expect("stock"));
     let shaped = Tool { diameter: job.cutter, flute_len: 8.0, shank_d, shank_len, holder_d, holder_len: 25.0, ..catalog_tool("DR-0600") };
-    let mill = if job.cutter > 6.0 { "EM-1200-2FL" } else { "EM-0600-4FL" };
-    for (name, tool) in [("Mill", catalog_tool(mill)), ("Drill", shaped)] {
+    let mill = if job.cutter > 6.0 { catalog_tool("EM-1200-2FL") } else { long_mill() };
+    for (name, tool) in [("Mill", mill), ("Drill", shaped)] {
         history.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
     }
     let half = job.dx / 2.0;
-    history.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-half, -20.0, 0.0), Point3::new(half, 20.0, 6.0))));
+    history.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-half, -20.0, 0.0), Point3::new(half, 20.0, 6.0))).with_fidelity(job.chord));
     let mut add = |name: &str, tool: &str, src: SrcRef, params: OpParams| {
         history.execute(&world, CreateOperation::new(&world, name, tool, src, params).unwrap_or_else(|e| panic!("{name}: {e:?}")));
         history.execute(&world, GenerateOperation::new(&world, name).unwrap_or_else(|e| panic!("{name}: {e:?}")));
@@ -171,7 +180,7 @@ fn posts(what: &str, job: &Job) {
 
 /// The issue's job: both wells ahead, a 6 mm drill.
 fn issue(stack: Stack, y: f64, hop: f64) -> Job<'static> {
-    Job { dx: 100.0, ahead: &WELLS, cutter: 6.0, stack, y, hop }
+    Job { dx: 100.0, ahead: &WELLS, cutter: 6.0, stack, y, hop, chord: None }
 }
 
 #[test]
@@ -192,12 +201,37 @@ fn a_hop_that_clears_the_block_posts() {
     posts("a narrow stack beside the block", &issue(NARROW, 24.0, 12.0));
 }
 
+/// The post refuses a part of unknown fidelity by name until a person vouches
+/// for it, and the vouch does not judge the path again. So the path holds the
+/// finding of an exact part: the hit is named, and a clear hop has none.
+#[test]
+fn a_part_of_unknown_fidelity_gets_the_finding_of_an_exact_one() {
+    let unknown = |y: f64, hop: f64| Job { chord: Some(camcraft_app::model_fidelity::UNKNOWN_MM), ..issue(HOLDER, y, hop) };
+    let (warns, link, _) = run(&unknown(24.0, 12.0));
+    assert_eq!(warns, vec![Warning::ShankHit { at: link, part: false, point: None, short_mm: 0.0 }]);
+    for (y, hop) in [(24.0, 31.0), (30.5, 12.0)] {
+        let (warns, _, posted) = run(&unknown(y, hop));
+        assert_eq!(warns, vec![], "Y{y}, Retract Z{hop}");
+        assert!(posted.is_err(), "the post still refuses the part");
+    }
+}
+
 /// With nothing ahead there is no grid of the program ahead: the raw stock's
 /// own solid answers.
 #[test]
 fn a_holder_beside_a_raw_block_holds_the_post() {
     refused("raw block", &Job { dx: 34.0, ahead: &[], ..issue(HOLDER, 24.0, 12.0) });
     posts("raw block, clear", &Job { dx: 34.0, ahead: &[], ..issue(HOLDER, 30.5, 12.0) });
+}
+
+/// The law reads the holder lower by the recorded chord of a coarse part: 0.003
+/// mm over the stock top is not clear with a chord of 0.012 mm.
+#[test]
+fn a_known_chord_of_the_part_counts_in_the_air_under_the_holder() {
+    let job = |chord: Option<f64>, hop: f64| Job { dx: 34.0, ahead: &[], chord, ..issue(HOLDER, 24.0, hop) };
+    refused("chord 0.012, 0.003 mm over the top", &job(Some(0.012), 18.003));
+    posts("chord 0.012, 0.02 mm over the top", &job(Some(0.012), 18.02));
+    posts("exact, 0.003 mm over the top", &job(None, 18.003));
 }
 
 #[test]
@@ -214,7 +248,7 @@ fn a_low_hop_of_another_kind_over_the_cut_wall_posts() {
     let stock = StockShape::Box { dx: 100.0, dy: 40.0, dz: 30.0 };
     history.execute(&world, SetStock::new(&world, stock, Default::default()).expect("stock"));
     let (shank_d, shank_len, holder_d) = HOLDER;
-    let mill = catalog_tool("EM-0600-4FL");
+    let mill = long_mill();
     let short = Tool { flute_len: 8.0, shank_d, shank_len, holder_d, holder_len: 25.0, ..mill.clone() };
     for (name, tool) in [("Mill", mill), ("Short", short)] {
         history.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
@@ -234,54 +268,84 @@ fn a_low_hop_of_another_kind_over_the_cut_wall_posts() {
     assert!(posted.is_ok(), "{posted:?}");
 }
 
-/// Setup2 carries a 10 mm block of Setup1 and declares a 30 mm one: the
-/// findings of the drill after `ahead`, its hole-to-hole rapid, and what the
-/// post says.
-fn carried(ahead: &[(&str, f64, f64)], y: f64) -> (Vec<Warning>, usize, Result<(), String>) {
+/// The drill in Setup2 after the cuts `ahead`. Setup2 declares a block of `declared`
+/// mm over that of Setup1, `first` mm and cut by `before`. `Err`: why it has no path.
+fn carried(
+    (first, before): (f64, &[(&str, f64, f64)]),
+    (declared, ahead): (f64, &[(&str, f64, f64)]),
+    y: f64,
+) -> Result<Found, String> {
     use camcraft_app::commands::{ActivateSetup, CreateSetup, SetSetupStockSource};
     use camcraft_app::setup_stock::StockSource;
     let world = camcraft_app::world::new_world();
     let mut history = History::default();
     let block = |dz: f64| StockShape::Box { dx: 100.0, dy: 40.0, dz };
+    let add = |history: &mut History, name: &str, tool: &str, src: SrcRef, params: OpParams| {
+        history.execute(&world, CreateOperation::new(&world, name, tool, src, params).unwrap_or_else(|e| panic!("{name}: {e:?}")));
+        history.execute(&world, GenerateOperation::new(&world, name).unwrap_or_else(|e| panic!("{name}: {e:?}")));
+    };
     history.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"));
-    history.execute(&world, SetStock::new(&world, block(10.0), Default::default()).expect("stock"));
-    history.execute(&world, CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
-    history.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("carry"));
-    history.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate"));
-    history.execute(&world, SetStock::new(&world, block(30.0), Default::default()).expect("declared"));
+    history.execute(&world, SetStock::new(&world, block(first), Default::default()).expect("stock"));
     let (shank_d, shank_len, holder_d) = HOLDER;
     let shaped = Tool { diameter: 6.0, flute_len: 8.0, shank_d, shank_len, holder_d, holder_len: 25.0, ..catalog_tool("DR-0600") };
-    for (name, tool) in [("Mill", catalog_tool("EM-0600-4FL")), ("Drill", shaped)] {
+    for (name, tool) in [("Mill", long_mill()), ("Drill", shaped)] {
         history.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
     }
     history.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-50.0, -20.0, 0.0), Point3::new(50.0, 20.0, 6.0))));
-    let ops = ahead.iter().map(|&(name, x, width)| (name, "Mill", SrcRef::Stock, slot(x, width)));
-    for (name, tool, src, params) in ops.chain([("Drill1", "Drill", SrcRef::Entity("part".into()), drill(y, 12.0, 3.0))]) {
-        history.execute(&world, CreateOperation::new(&world, name, tool, src, params).unwrap_or_else(|e| panic!("{name}: {e:?}")));
-        history.execute(&world, GenerateOperation::new(&world, name).unwrap_or_else(|e| panic!("{name}: {e:?}")));
+    history.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("activate"));
+    for &(name, x, width) in before {
+        add(&mut history, name, "Mill", SrcRef::Stock, slot(x, width));
     }
+    history.execute(&world, CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
+    history.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("carry"));
+    history.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate"));
+    history.execute(&world, SetStock::new(&world, block(declared), Default::default()).expect("declared"));
+    for &(name, x, width) in ahead {
+        add(&mut history, name, "Mill", SrcRef::Stock, slot(x, width));
+    }
+    history.execute(&world, CreateOperation::new(&world, "Drill1", "Drill", SrcRef::Entity("part".into()), drill(y, 12.0, 3.0)).expect("drill"));
+    let post = || posting::post_setup_unwritten(&world).map(|_| ()).map_err(|e| format!("{e:?}"));
+    let path = GenerateOperation::new(&world, "Drill1").map_err(|e| {
+        assert!(post().is_err(), "a drill with no path posts");
+        format!("{e:?}")
+    })?;
+    history.execute(&world, path);
     let tp = model::toolpath_of(&world, &model::find_by_name(&world, "Drill1").expect("op")).expect("path");
     let long = |m: &camcraft_app::cl::Move| m.kind == MoveKind::Rapid && (m.to.x - m.from.x).abs() > 50.0;
     let link = tp.path.moves.iter().position(long).expect("a hole-to-hole rapid");
-    (tp.warnings.clone(), link, posting::post_setup_unwritten(&world).map(|_| ()).map_err(|e| format!("{e:?}")))
+    Ok((tp.warnings.clone(), link, post()))
 }
 
-/// Such a setup is judged against the higher block: its wall stands to the
-/// declared top with nothing ahead, with a slot far from the wall ahead, and
-/// with a well on each side of it. A holder clear of the block posts.
+/// Such a setup is judged against the higher block. With a well at each hole this
+/// law names the wall between them. With none the holder meets the block at the
+/// hole: the drill gets no path (#9073). A holder clear of the block posts.
 #[test]
 fn a_wall_of_a_block_declared_over_the_carried_stock_holds_the_post() {
     let far = [("Slot1", -45.0, 8.0)];
-    for (what, ahead) in [("nothing ahead", &[][..]), ("a slot far from the wall", &far), ("a well on each side", &WELLS)] {
-        let (warns, link, posted) = carried(ahead, 24.0);
-        let hit = Warning::ShankHit { at: link, part: false, point: None, short_mm: 0.0 };
-        assert!(warns.contains(&hit), "{what}: {warns:?}");
-        let refusal = posted.expect_err(what);
-        assert!(refusal.contains("shank/holder at move"), "{what}: {refusal}");
+    for (what, ahead) in [("nothing ahead", &[][..]), ("a slot far from the wall", &far)] {
+        let refusal = carried((10.0, &[]), (30.0, ahead), 24.0).expect_err(what);
+        assert!(refusal.contains("below the material top 30.000"), "{what}: {refusal}");
     }
-    let (warns, _, posted) = carried(&far, 30.5);
+    let (warns, link, posted) = carried((10.0, &[]), (30.0, &WELLS), 24.0).expect("a path");
+    assert!(warns.contains(&Warning::ShankHit { at: link, part: false, point: None, short_mm: 0.0 }), "{warns:?}");
+    assert!(posted.is_err_and(|e| e.contains("shank/holder at move")), "a well on each side");
+    let (warns, _, posted) = carried((10.0, &[]), (30.0, &far), 30.5).expect("a path");
     assert_eq!(warns, vec![], "clear of the block");
     assert!(posted.is_ok(), "clear of the block: {posted:?}");
+}
+
+/// What Setup2 itself cut from the stock that it carries is air: its own grid
+/// starts at the top of that stock and clears the hop over the wall. The cut in
+/// Setup1 makes it a carried stock: an uncut one is a block like any other.
+#[test]
+fn a_wall_that_this_setup_cut_from_the_carried_stock_is_air_for_the_holder() {
+    let before = [("Slot0", -46.0, 8.0)];
+    let (warns, _, posted) = carried((30.0, &before), (30.0, &[WELLS[0], WELLS[1], WALL]), 24.0).expect("a path");
+    assert_eq!(warns, vec![], "the wall is cut down");
+    assert!(posted.is_ok(), "the wall is cut down: {posted:?}");
+    let (warns, link, posted) = carried((30.0, &before), (30.0, &WELLS), 24.0).expect("a path");
+    assert!(warns.contains(&Warning::ShankHit { at: link, part: false, point: None, short_mm: 0.0 }), "the wall stands: {warns:?}");
+    assert!(posted.is_err(), "the wall stands");
 }
 
 /// A 3+2 op is read in its plane's frame: a disc beside the X edge of the

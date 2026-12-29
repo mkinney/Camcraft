@@ -17,12 +17,21 @@
   The cuts of the earlier setup are read at the centre of each cell, so a rib
   between two centres is not in them, and they prove no air (#7236). A refusal
   is safe. The user can use a higher Retract, or make the two cuts in one setup.
-- **The solid does not narrow the setup's own grid** (review of #9077). In a
-  carried setup the raw solid is the declared block and the carried body. That
-  body does not show a rib between two cell centres, and the setup's own grid
-  does. There each whole cell of the grid counts, as before this change. So a
-  hop beside such a block can be refused where no rib stands. It is safe.
-- The held lean of a rapid with no axis stays with #9056.
+- **The solid narrows a cell only where it is the stock itself**
+  (`StandingStock::fills`). There are two cases where it is not, and there each
+  whole cell counts, as before this change:
+  - *A carried stock* (review of #9077). The raw solid is a box from the declared
+    block and the carried body. That body does not show a rib between two cell
+    centres, and the setup's own grid does.
+  - *A pattern folder* (found at the refresh, by reading). Since #9212 the grid of
+    the program ahead is the highest one of all copies, and the raw solid is
+    the block at the first place only. The stock of a copy beside that block is
+    read at the centres of the columns, so a thin strip of it, in a cell that the
+    first block fills in part, is seen only because the whole cell counts.
+
+  So a hop beside such a block can be refused where nothing stands. It is safe.
+- `StandingStock::solid` keeps its meaning. The law for a leaning rapid (#9056)
+  reads `solid` and not `fills`, so this change does not touch it.
 
 **Why.** Over a point where a closed solid stands higher than a height, a facet
 of it stands higher than that height. So the parts of the facets over the

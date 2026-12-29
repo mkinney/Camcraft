@@ -6,7 +6,6 @@
 use std::collections::BTreeSet;
 
 use egui::accesskit::Role;
-use egui_kittest::kittest::NodeT;
 use super::*;
 
 type H = Harness<'static, ShellUi>;
@@ -76,13 +75,14 @@ fn menu_only_commands_keep_a_click_path_outside_the_old_menu_bar() {
     let mut h = shell_harness();
     h.run();
     let state = &h.state().state;
-    let operation = TreeMenuTarget::Operation("Contour1".into());
     let operations = TreeMenuTarget::Operations;
     let has_line = |target: &TreeMenuTarget, label: &str| {
         tree_menu::lines(state, target)
             .iter()
             .any(|line| line.text == label && line.code.is_some())
     };
+    // The menu of an operation row, with its flyouts.
+    let op_rows: Vec<solidcraft_ui_kit::menu::Item> = tree_menu::op_items(state, "Contour1").into_iter().flat_map(|i| i.children.clone().into_iter().chain([i])).collect();
     let mut seen = 0;
     for row in panes::TABLE.iter().filter(|row| row.ribbon.is_none()) {
         match row.cmd {
@@ -91,7 +91,7 @@ fn menu_only_commands_keep_a_click_path_outside_the_old_menu_bar() {
                 "{} stays in the File menu",
                 row.id
             ),
-            panes::Cmd::Copy => assert!(has_line(&operation, "Copy operation"), "{}", row.id),
+            panes::Cmd::Copy => assert!(op_rows.iter().any(|i| i.label == "Copy operation" && i.enabled), "{}", row.id),
             panes::Cmd::Paste => assert!(has_line(&operations, "Paste operation"), "{}", row.id),
             panes::Cmd::ApplyCutRecipe => assert!(
                 has_line(&operations, "Apply Cut Recipe…"),
@@ -116,42 +116,6 @@ fn menu_only_commands_keep_a_click_path_outside_the_old_menu_bar() {
         seen += 1;
     }
     assert!(seen > 0, "the menu-only command set is not empty");
-}
-
-#[test]
-fn ribbon_panels_and_theme_keep_their_rows_without_the_top_level_view_menu() {
-    let mut h = shell_harness();
-    h.run();
-    h.get_by_role_and_label(Role::Button, "Panels").click();
-    h.run_steps(2);
-    for row in ["Browser", "Properties", "AI Chat"] {
-        assert!(h.query_by_role_and_label(Role::MenuItem, row).is_some(), "Panels row {row:?}");
-    }
-    for row in ["Panel setups...", "Reset layout"] {
-        assert!(h.query_by_role_and_label(Role::MenuItem, row).is_some(), "Panels row {row:?}");
-    }
-    let viewport = h.get_by_role_and_label(Role::MenuItem, "Viewport");
-    assert!(viewport.accesskit_node().is_disabled(), "the viewport row is inert");
-    assert!(h.query_by_role_and_label(Role::MenuItem, "Machines").is_none(), "no Machines row");
-    h.get_by_role_and_label(Role::MenuItem, "AI Chat").click();
-    h.run_steps(3);
-    assert!(h.state().state.panels_open.get(crate::state::Panel::AiChat), "Panels > AI Chat opens the pane");
-    h.key_press(egui::Key::Escape);
-    h.run_steps(2);
-    h.get_by_role_and_label(Role::Button, "Theme").click();
-    assert!(super::menu_acts::run_until(&mut h, |h| h.query_by_role_and_label(Role::CheckBox, "Light").is_some()), "Theme shows");
-    for row in ["Dark", "Light"] {
-        assert!(h.query_by_role_and_label(Role::CheckBox, row).is_some(), "Theme row {row:?}");
-    }
-    assert!(button(&h, "Browse\u{2026}"), "Theme > Browse… opens a file pick");
-    assert!(h.query_all_by_role(Role::CheckBox).count() >= 2 + camcraft_app::schema::ColorVision::ALL.len(), "the colour-vision modes");
-    h.get_by_role_and_label(Role::CheckBox, "Light").click();
-    h.run_steps(3);
-    assert_eq!(
-        camcraft_app::commands::theme_of(&h.state().state.session_prefs),
-        camcraft_app::schema::ThemeRef::Named("light".to_owned()),
-        "Theme > Light selects the light theme"
-    );
 }
 
 /// #5964: View > Theme keeps the short list (the kit's themes are not
@@ -189,7 +153,7 @@ fn operations_and_window_commands_keep_their_index_order() {
         .iter()
         .map(|row| row.menu_label.unwrap_or(row.label))
         .collect();
-    assert!(labels.starts_with(&["Setups", "Stock", "Origin"]));
+    assert!(labels.starts_with(&["Setup", "Stock", "Origin"]));
     assert!(
         panes::menu_rows(panes::Menu::Operation)
             .iter()

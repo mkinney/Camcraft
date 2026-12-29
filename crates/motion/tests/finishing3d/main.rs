@@ -27,5 +27,8 @@ mod scallop_ceiling;
 mod scallop_cusp;
 
 mod march_chord_bend;
+mod ramp_diagonal_8416;
 mod ramp_outer_wall_entry;
 mod refused_waterline_entry;
+mod ring_ramp_moves;
+mod skipped_run_plunge_guard;

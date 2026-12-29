@@ -17,15 +17,20 @@
 //!    the capsule holds the lower of what the program ahead left and what
 //!    the cuts of this path before the rapid left. The program ahead is read
 //!    on a grid whose columns bound their whole cells from above
-//!    ([`crate::stock_sim::simulate_sure`]); with no such grid the raw stock
-//!    stands. Where the solid of the raw stock is known and closed, a cell
-//!    counts only for the part of it that the raw stock fills over the band's
-//!    bottom ([`facets`], #9059): a step in the block has its own height, and
-//!    a cell that goes past the edge of the block ends there. Else the whole
-//!    cell counts, up to the stock top. The cuts of this path are read at a
-//!    few points of the cell, the nearest to the trace and the centre among
-//!    them, so a sliver of its own that is thinner than a cell can pass
-//!    between them.
+//!    ([`crate::stock_sim::simulate_sure`]). With no such grid the raw stock
+//!    stands: its outline and the shadow of its facets
+//!    ([`super::rapid_shadow`]), up to its top under the capsule. Where a closed
+//!    solid holds all of the stock ([`StandingStock::fills`]), a cell counts
+//!    only for the part of it that this solid fills over the band's bottom
+//!    ([`facets`], #9059): a step in the block has its own height, and a cell
+//!    that goes past the edge of the block ends there. The cuts of this path
+//!    are read at a few points of the cell, the nearest to the trace and the
+//!    centre among them, so a sliver of its own that is thinner than a cell can
+//!    pass between them.
+//!
+//! Where the raw stock is known by the box round it only (a stock carried from
+//! an earlier setup), [`rapid_stack_unproved`] reads the first way again, on
+//! the solids that the stock is inside of. It only takes a rapid from the list.
 //!
 //! The finding is [`Warning::ShankHit`], the word of law (c) for a feed at
 //! that place. A rapid that another law named keeps that word alone. A
@@ -42,6 +47,7 @@ mod facets;
 
 use super::laws::dist2_seg;
 use super::prior_traverse::{wide_bands, WideBand};
+use super::rapid_shadow::Shadow;
 use super::rest::Rest;
 use super::stock_top::top_within;
 use super::stock_top_shell::closed_shell;
@@ -65,57 +71,130 @@ pub struct StandingStock<'a> {
     /// The solid of the raw stock, `None` when its mesh proves nothing (an
     /// unknown chord) or there is no stock.
     pub solid: Option<&'a [Triangle]>,
+    /// The solid again, where it holds all the stock that can stand here, at
+    /// each place that `prior` reads. It narrows the cells. `None` where a box
+    /// stands for the stock, or where the blocks of other copies count (#9059).
+    pub fills: Option<&'a [Triangle]>,
     /// The outline of the raw stock; `None` reads the context's own.
     pub outline: Option<&'a Region>,
+    /// The facets of the raw stock, with a `solid` or without one. Their shadow
+    /// is stock too: an outline from slices can end inside the metal (#9350).
+    pub facets: Option<&'a [Triangle]>,
     /// What the program ahead surely cut; `None` is the raw stock.
     pub prior: Option<&'a Columns<'a>>,
 }
 
-/// The trace of `m` and the height of its low end, when this law reads it.
-fn trace(m: &Move, z_tol: f64) -> Option<(Point2, Point2, f64)> {
+/// What a reading takes of a path.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Reads {
+    /// The shank and the holder on a lateral rapid; other laws read the rest.
+    Stack,
+    /// The cutter too, and a rapid straight down: for a place of the path that
+    /// no other law reads (#9281, a copy of a pattern folder).
+    Whole,
+}
+
+/// The trace of `m` and the height of its low end, when this law reads it. A
+/// rapid straight up starts where the move before it ended: nothing is new.
+fn trace(m: &Move, z_tol: f64, reads: Reads) -> Option<(Point2, Point2, f64)> {
     if m.kind != MoveKind::Rapid || !m.axis.is_none_or(|a| is_upright(&a)) || !(m.from.is_finite() && m.to.is_finite()) {
         return None;
     }
     let (a, b) = (Point2::new(m.from.x, m.from.y), Point2::new(m.to.x, m.to.y));
     let (dx, dy) = (b.x - a.x, b.y - a.y);
-    (dx * dx + dy * dy > z_tol * z_tol).then(|| (a, b, m.from.z.min(m.to.z)))
+    let read = dx * dx + dy * dy > z_tol * z_tol || reads == Reads::Whole && m.to.z < m.from.z;
+    read.then(|| (a, b, m.from.z.min(m.to.z)))
 }
 
 /// The bands this law reads: `(bottom over the tip, radius)`, the radius
 /// grown by the model excess and less the gouge tolerance, as law (d)
-/// reads the cutter's disc. None in a mode whose bands other laws own.
-fn bands(cx: &VerifyContext) -> Vec<WideBand> {
+/// reads the cutter's disc. The cutter is the first one of [`Reads::Whole`].
+/// None in a mode whose bands other laws own; at a copy an undercut has them,
+/// and a path on the centre of its nose has its cutter alone.
+fn bands(cx: &VerifyContext, reads: Reads) -> Vec<WideBand> {
     // The mode says that the path is a turned one, not the nose alone (#9059).
-    let nose_centre = cx.mode == Mode::Envelope && cx.tool.nose_radius.is_finite() && cx.tool.nose_radius > 0.0;
-    if nose_centre || matches!(cx.mode, Mode::Undercut | Mode::Radial | Mode::Rotary | Mode::Revolve) {
+    let nose = cx.mode == Mode::Envelope && cx.tool.nose_radius.is_finite() && cx.tool.nose_radius > 0.0;
+    if matches!(cx.mode, Mode::Radial | Mode::Rotary | Mode::Revolve) || reads == Reads::Stack && (nose || cx.mode == Mode::Undercut) {
         return Vec::new();
     }
-    wide_bands(cx.tool, cx.cutter, cx.model_excess).into_iter().map(|(above, r)| (above, r - cx.gouge_tol)).collect()
+    // The tolerance never takes all of a thin cutter.
+    let cutter = (reads == Reads::Whole).then(|| {
+        let r = cx.tool.radius + cx.model_excess.max(0.0);
+        (0.0, (r - cx.gouge_tol).max(0.5 * r))
+    });
+    let wide = if nose { Vec::new() } else { wide_bands(cx.tool, cx.cutter, cx.model_excess) };
+    cutter.into_iter().chain(wide.into_iter().map(|(above, r)| (above, r - cx.gouge_tol))).collect()
+}
+
+/// [`rapid_suspects`] of the shank and the holder on a lateral rapid.
+#[must_use]
+pub fn rapid_stack_suspects(path: &Toolpath, cx: &VerifyContext, solid: Option<&[Triangle]>) -> Vec<usize> {
+    rapid_suspects(path, cx, solid, Reads::Stack)
 }
 
 /// The rapids of `path` with a band that the solid of the raw stock does
 /// not clear (the module doc's first reading). Cheap: it reads no grid and
 /// no cut, so the caller cuts the program ahead only when a rapid is left.
 #[must_use]
-pub fn rapid_stack_suspects(path: &Toolpath, cx: &VerifyContext, solid: Option<&[Triangle]>) -> Vec<usize> {
-    let bands = bands(cx);
+pub fn rapid_suspects(path: &Toolpath, cx: &VerifyContext, solid: Option<&[Triangle]>, reads: Reads) -> Vec<usize> {
+    let bands = bands(cx, reads);
     let mut shell: Option<bool> = None;
     let mut out = Vec::new();
     for (i, m) in path.moves.iter().enumerate() {
-        let Some((a, b, low)) = trace(m, cx.z_tol) else { continue };
-        let tip = low - cx.model_excess.max(0.0);
-        let clear = bands.iter().all(|&(above, r)| {
-            if tip + above >= cx.stock_top_z - cx.z_tol {
-                return true; // no column stands over the stock top
-            }
-            let Some(solid) = solid.filter(|s| *shell.get_or_insert_with(|| closed_shell(s))) else { return false };
-            (tip + above).is_finite() && r.is_finite() && top_near(solid, a, b, r).is_none_or(|top| tip + above >= top - cx.z_tol)
+        let Some(at) = trace(m, cx.z_tol, reads) else { continue };
+        let clear = bands.iter().all(|&band| {
+            over_the_top(cx, at, band)
+                || solid.filter(|s| *shell.get_or_insert_with(|| closed_shell(s))).is_some_and(|s| clears(cx, at, band, s))
         });
         if !clear {
             out.push(i);
         }
     }
     out
+}
+
+/// [`rapid_unproved`] of the shank and the holder on a lateral rapid.
+#[must_use]
+pub fn rapid_stack_unproved(path: &Toolpath, cx: &VerifyContext, solids: &[Vec<Triangle>], error: f64, suspects: &[usize]) -> Vec<usize> {
+    rapid_unproved(path, cx, solids, error, suspects, Reads::Stack)
+}
+
+/// The rapids of `suspects` that `solids` do not clear. The stock is inside of
+/// `solids` together, each grown by `error`, the largest distance that the true
+/// stock stands past its mesh: a band that clears each of them clears the
+/// stock. A solid that is no closed shell, no solid at all, and an error that
+/// is no number prove nothing: each suspect stays.
+#[must_use]
+pub fn rapid_unproved(path: &Toolpath, cx: &VerifyContext, solids: &[Vec<Triangle>], error: f64, suspects: &[usize], reads: Reads) -> Vec<usize> {
+    if suspects.is_empty() || solids.is_empty() || !(error.is_finite() && error >= 0.0) || !solids.iter().all(|s| closed_shell(s)) {
+        return suspects.to_vec();
+    }
+    let cx = &VerifyContext { model_excess: cx.model_excess.max(0.0) + error, ..cx.clone() };
+    let bands = bands(cx, reads);
+    let clear = |i: usize| {
+        path.moves.get(i).and_then(|m| trace(m, cx.z_tol, reads)).is_some_and(|at| {
+            bands.iter().all(|&band| over_the_top(cx, at, band) || solids.iter().all(|s| clears(cx, at, band, s)))
+        })
+    };
+    suspects.iter().copied().filter(|&i| !clear(i)).collect()
+}
+
+/// Whether each of `solids` is a closed shell, so that it bounds its stock.
+#[must_use]
+pub fn closed_solids(solids: &[Vec<Triangle>]) -> bool {
+    solids.iter().all(|s| closed_shell(s))
+}
+
+/// No column stands over the stock top.
+pub(super) fn over_the_top(cx: &VerifyContext, (_, _, low): (Point2, Point2, f64), (above, _): WideBand) -> bool {
+    low - cx.model_excess.max(0.0) + above >= cx.stock_top_z - cx.z_tol
+}
+
+/// Whether a band rides over each facet of the closed shell `solid` under its
+/// capsule, or no facet comes near it.
+pub(super) fn clears(cx: &VerifyContext, (a, b, low): (Point2, Point2, f64), (above, r): WideBand, solid: &[Triangle]) -> bool {
+    let h = low - cx.model_excess.max(0.0) + above;
+    h.is_finite() && r.is_finite() && top_near(solid, a, b, r).is_none_or(|top| h >= top - cx.z_tol)
 }
 
 /// The highest that the facets within `r` of the trace stand over the strip
@@ -126,16 +205,21 @@ fn top_near(solid: &[Triangle], a: Point2, b: Point2, r: f64) -> Option<f64> {
     top_over(near, a, b, r)
 }
 
-/// Name each of the `suspects` ([`rapid_stack_suspects`]) whose shank or
+/// [`rapid_hits`] of the shank and the holder on a lateral rapid.
+pub fn rapid_stack_hits(path: &Toolpath, cx: &VerifyContext, bodies: &[std::ops::Range<usize>], suspects: &[usize], stock: &StandingStock<'_>, warns: &mut Vec<Warning>) {
+    rapid_hits(path, cx, bodies, (suspects, Reads::Stack), stock, warns);
+}
+
+/// Name each of the `suspects` ([`rapid_suspects`]) whose cutter, shank or
 /// holder meets stock that stands at the rapid (the module doc's second
 /// reading). `warns` are the findings so far: a rapid that they name as a
 /// rapid in stock or a shank hit is not named again. `bodies` as
 /// [`super::verify_bodies`] reads them.
-pub fn rapid_stack_hits(
+pub fn rapid_hits(
     path: &Toolpath,
     cx: &VerifyContext,
     bodies: &[std::ops::Range<usize>],
-    suspects: &[usize],
+    (suspects, reads): (&[usize], Reads),
     stock: &StandingStock<'_>,
     warns: &mut Vec<Warning>,
 ) {
@@ -150,15 +234,16 @@ pub fn rapid_stack_hits(
     if open.is_empty() {
         return;
     }
-    let bands = bands(cx);
+    let bands = bands(cx, reads);
     let rest = Rest::new(path, cx, cx.gouge_tol, bodies);
     // An open shell bounds nothing: the raw stock then stands to its cap.
-    let stock = &StandingStock { solid: stock.solid.filter(|s| closed_shell(s)), ..*stock };
+    let stock = &StandingStock { solid: stock.solid.filter(|s| stock.prior.is_none() && closed_shell(s)), fills: stock.fills.filter(|s| closed_shell(s)), ..*stock };
     for i in open {
-        let Some((a, b, low)) = path.moves.get(i).and_then(|m| trace(m, cx.z_tol)) else { continue };
+        let Some((a, b, low)) = path.moves.get(i).and_then(|m| trace(m, cx.z_tol, reads)) else { continue };
         let tip = low - cx.model_excess.max(0.0);
-        if bands.iter().any(|&(above, r)| meets(&rest, stock, i, (a, b), (tip + above, r))) {
-            warns.push(Warning::ShankHit { at: i, part: false, point: None, short_mm: 0.0 });
+        if let Some(n) = bands.iter().position(|&(above, r)| meets(&rest, stock, i, (a, b), (tip + above, r))) {
+            let cutter = reads == Reads::Whole && n == 0;
+            warns.push(if cutter { Warning::RapidInStock { at: i } } else { Warning::ShankHit { at: i, part: false, point: None, short_mm: 0.0 } });
         }
     }
 }
@@ -213,7 +298,7 @@ fn meets(rest: &Rest, stock: &StandingStock<'_>, at: usize, (a, b): (Point2, Poi
     let ahead = |ix: usize, iy: usize| stock.prior.is_none_or(|p| over(p.top_at(ix, iy)));
     let uncut = |q: Point2| over(rest.surface_before(q, at));
     let sweep = facets::Sweep { trace: (a, b), r, floor };
-    let read = stock.solid.and_then(|s| facets::meets_solid(s, &lattice, [ix0, ix1, iy0, iy1], &sweep, ahead, uncut));
+    let read = stock.fills.and_then(|s| facets::meets_solid(s, &lattice, [ix0, ix1, iy0, iy1], &sweep, ahead, uncut));
     if let Some(hit) = read {
         return hit;
     }
@@ -224,6 +309,8 @@ fn meets(rest: &Rest, stock: &StandingStock<'_>, at: usize, (a, b): (Point2, Poi
     };
     let in_stock = |q: Point2| stock.outline.map_or_else(|| rest.in_stock(q), |o| o.contains(q));
     let half = cell * 0.5;
+    // With no grid ahead the lattice is the capsule's own box, all of it read.
+    let shadow = stock.facets.filter(|_| stock.prior.is_none() && over(raw)).map(|f| Shadow::of(f, (x0, y0), cell, (nx as usize, ny as usize)));
     (iy0 as usize..iy1 as usize).any(|iy| {
         (ix0 as usize..ix1 as usize).any(|ix| {
             let c = Point2::new(x0 + (ix as f64 + 0.5) * cell, y0 + (iy as f64 + 0.5) * cell);
@@ -234,7 +321,8 @@ fn meets(rest: &Rest, stock: &StandingStock<'_>, at: usize, (a, b): (Point2, Poi
                 Some(prior) => over(prior.top_at(ix, iy)),
                 None => {
                     over(raw)
-                        && (in_stock(p)
+                        && (shadow.as_ref().is_some_and(|s| s.covers(ix, iy))
+                            || in_stock(p)
                             || in_stock(c)
                             || [(-half, -half), (half, -half), (half, half), (-half, half)]
                                 .iter()

@@ -5,7 +5,7 @@
 //! Provenance: our own code over our own command layer; no vendor material.
 
 use camcraft_app::commands::DeleteEntity;
-use camcraft_app::commands::delete_entity::user_of;
+use camcraft_app::commands::delete_entity::{last_part_loss, user_of};
 
 use crate::state::{ErrorScope, State};
 
@@ -18,13 +18,22 @@ impl State {
     /// stays: the status line names its user, and the reason with the way
     /// out is the "Delete" row of the Issues card.
     pub(crate) fn delete_selected_entities(&mut self) {
-        let mut done = 0usize;
+        self.delete_things(&self.selected_names());
+    }
+
+    pub(crate) fn delete_things(&mut self, names: &[String]) {
+        let mut done: Vec<String> = Vec::new();
         let mut kept = None;
-        for name in self.selected_names() {
+        let mut lost = None;
+        for name in names.iter().cloned() {
+            let loss = last_part_loss(&self.world, &name);
             match DeleteEntity::unreferenced(&self.world, &name) {
                 Ok(command) => {
-                    self.history.execute(&self.world, command);
-                    done += 1;
+                    self.execute_delete(command);
+                    done.push(name);
+                    if loss.is_some() {
+                        lost = loss;
+                    }
                 }
                 Err(err) => {
                     let word = match user_of(&self.world, &name) {
@@ -35,14 +44,17 @@ impl State {
                 }
             }
         }
-        if done > 0 {
+        if !done.is_empty() {
             self.doc_version += 1;
             self.drop_gone_picks();
-            *self.status = format!("deleted {done} model(s)");
+            *self.status = match lost {
+                Some(line) => format!("deleted {}: {line}", done.join(", ")),
+                None => format!("deleted {}", done.join(", ")),
+            };
         }
         match kept {
             Some((word, reason)) => self.fail("Delete", &word, reason),
-            None if done > 0 => self.clear_reason("Delete"),
+            None if !done.is_empty() => self.clear_reason("Delete"),
             None => {}
         }
     }
@@ -50,11 +62,15 @@ impl State {
     /// Delete the entity named `name` (a Browser or page action), or refuse
     /// with the command's own words on the status line.
     pub(crate) fn delete_by_name(&mut self, name: &str) {
+        let loss = last_part_loss(&self.world, name);
         match DeleteEntity::unreferenced(&self.world, name) {
             Ok(command) => {
-                self.history.execute(&self.world, command);
+                self.execute_delete(command);
                 self.doc_version += 1;
-                *self.status = format!("deleted {name}");
+                *self.status = match loss {
+                    Some(line) => format!("deleted {name}: {line}"),
+                    None => format!("deleted {name}"),
+                };
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("delete failed: {err}")),
         }

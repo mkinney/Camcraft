@@ -54,6 +54,25 @@ pub(crate) fn route(world: &World, frame: Option<&str>, to: Option<&str>) -> Vec
     way.unwrap_or_else(|| vec![name.to_owned()]).into_iter().map(Some).collect()
 }
 
+/// Whether the stock goes from `from` into `to` in one carry (#8830). It then
+/// passes no block of a setup between them, and is clipped to none.
+pub(crate) fn carries_past(world: &World, from: &str, to: &str) -> bool {
+    kind(world, from, to) == Kind::Carry && between(world, from, to).is_none()
+}
+
+/// Whether a clip from the block of `from` to the own block of `to` can leave
+/// another stock than the block of `to` (#8911). A model that is all inside the
+/// block of `from` is what the clip leaves.
+pub(crate) fn blocks_differ(world: &World, from: Option<&str>, to: Option<&str>) -> bool {
+    from.zip(to).is_some_and(|(from, to)| !old_copy::model_inside(world, from, to) && old_copy::differs(world, from, to))
+}
+
+/// Whether the own block of `to` is another one than the own block of `from`. This is not what a clip leaves
+/// ([`blocks_differ`]): a block at another place meets no clip, so a model inside of `from` is another block there (#9445).
+pub(crate) fn is_another_block(world: &World, from: &str, to: &str) -> bool {
+    old_copy::differs(world, from, to)
+}
+
 fn from_the_start(world: &World, name: &str) -> Option<Vec<String>> {
     if !old_copy::is_old(world, Some(name)) {
         return None;
@@ -64,6 +83,18 @@ fn from_the_start(world: &World, name: &str) -> Option<Vec<String>> {
         way.insert(0, before);
     }
     Some(way)
+}
+
+/// Whether `setup` takes its stock over and the saved block is not that stock
+/// now (#8681). The caller already holds the origin and the turn, so the grid
+/// does not walk them again. The grid then reads the real block, in this frame.
+pub(crate) fn carried_copy_is_old(
+    world: &World,
+    setup: Option<&str>,
+    origin: &str,
+    turn: crate::schema::Location,
+) -> bool {
+    old_copy::is_old_turned(world, setup, origin, turn)
 }
 
 /// Each setup after `from`, when the one step from `from` to `name` gives a
