@@ -23,7 +23,8 @@
 //! milling FEED moves only for a row that names the material (#890's
 //! rule): picking a material never overwrites a hand-set op feed with
 //! the tool's own `Unknown` feed. Where no row says otherwise, the
-//! numbers stay what they are. #2598: a Drill or Thread op takes its
+//! numbers stay what they are; the start value of a new milling operation
+//! comes from the tool then (#9884, `mill_feed`). #2598: a Drill or Thread op takes its
 //! tool's stated feed at the quick-add and at a retarget, and a feed
 //! above it is refused at the post (`operation::feed_rating`).
 
@@ -68,7 +69,7 @@ pub(crate) fn rpm_for(tool: &Tool, material: Option<WorkMaterial>) -> f64 {
 }
 
 /// The row that NAMES `material` (no `Unknown` fallback).
-fn named_row(tool: &Tool, material: Option<WorkMaterial>) -> Option<CuttingRow> {
+pub(crate) fn named_row(tool: &Tool, material: Option<WorkMaterial>) -> Option<CuttingRow> {
     row_in(tool, material).filter(|r| r.material.is_some())
 }
 

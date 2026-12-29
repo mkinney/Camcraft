@@ -11,13 +11,19 @@ Deburr. For the tabs themselves and what a click picks, see that page; for
 what a refusal means in general, see [Reading a refusal](@/guide/reference/refusals.md).
 
 Lengths are in mm (inches in an inch document), feeds in mm/min (in/min).
-The defaults below are what a freshly created operation starts with: feed
-1200, plunge feed 300, climb milling on, clearance 25 above the stock top,
-top at the model top, bottom at the model bottom, stepdown 5 and stepover
+The defaults below are what a freshly created operation starts with: a feed
+and a plunge feed from its tool, climb milling on, clearance 25 above the stock
+top, top at the model top, bottom at the model bottom, stepdown 5 and stepover
 3. A retyped operation keeps the numbers it already had. A new 3D Pocket
 created with a tool sizes its entry helix to 0.4 x the tool radius, rounded
 to 0.01 mm and limited to the tool radius. Without a tool, the initial
 helix radius is 1.
+
+The feed comes from the tool: the cutting-data row for the material, else the
+feed that the tool states, 1200 at most. The plunge feed is a quarter of the
+feed, 300 at most. A tool that states no feed gives 1200 and 300. When you
+choose another tool, a feed that you did not type can go down. It does not go
+up, unless the new tool has a row for the material.
 
 The three kinds work from the model itself: the
 area they work in is the model's shadow seen from above, and the levels,
@@ -479,7 +485,7 @@ Passes or Lead in / Lead out tab.
 | Geometry | Skip round holes | off; optional minimum and maximum hole diameter |
 | Geometry | Unreachable edges | Skip with note (or Refuse) |
 | Heights | Window Top Z / Window Bottom Z | model top / model bottom |
-| Feeds | Feed / Plunge feed | 1200 / 300 |
+| Feeds | Feed / Plunge feed | from the tool / a quarter of the feed |
 
 On **Geometry**, **Constant width** holds the chamfer's **chord width**
 across the edge. **Constant depth** holds the perpendicular depth from

@@ -275,3 +275,42 @@ fn each_door_moves_a_turning_and_a_milling_feed_by_its_own_rule() {
     is(&h, (50.0, 25.0), (60.0, 15.0), "another tool");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// #9884: the ribbon and MCP start a milling operation at the feed of its tool, a quarter of it
+/// to plunge, and a slower tool on the open page gives what the command gives.
+#[test]
+fn each_door_starts_a_milling_operation_at_the_feed_of_its_tool() {
+    let feeds = |mut p: OpParams| camcraft_app::mill_feed::feeds_mut(&mut p).map(|(f, d)| (*f, *d));
+    for label in ["Face", "2D Pocket", "2D Contour", "Slot"] {
+        let _g = snapshot_guard();
+        let mut h = shell_harness();
+        h.run();
+        quick_add(&mut h, label);
+        let (first, tool, _) = selected_of(&h);
+        mcp_allowed(&mut h, "edit_tool", json!({ "name": tool, "patch": { "feed": 600.0 } }));
+        mcp_allowed(&mut h, "add_tool", json!({ "catalog": TOOL, "name": "SLOW" }));
+        mcp_allowed(&mut h, "edit_tool", json!({ "name": "SLOW", "patch": { "feed": 200.0 } }));
+        mcp_allowed(&mut h, "delete_operation", json!({ "name": first }));
+        h.run_steps(2);
+        let name = "ByMcp";
+        mcp_add(&mut h, json!({ "kind": label, "tool": tool, "name": name }));
+        assert_eq!(feeds(op_of(&h, name)), Some((600.0, 150.0)), "{label} by MCP");
+        // The ribbon takes the newest tool that fits.
+        quick_add(&mut h, label);
+        let (made, mounted, by_page) = selected_of(&h);
+        assert_eq!((mounted.as_str(), feeds(by_page)), ("SLOW", Some((200.0, 50.0))), "{label} by the ribbon");
+        assert_ne!(made, name);
+
+        let state = &mut h.state_mut().state;
+        state.pending.push_back(CommandKind::Select(Some(name.into())));
+        state.ui_target = UiTarget::Operation(name.into());
+        h.run_steps(3);
+        let state = &mut h.state_mut().state;
+        assert_eq!(state.op_ui.name, name, "its page is open");
+        state.put_tool_in_draft("SLOW");
+        let shown = state.op_ui.params.clone();
+        assert_eq!(feeds(shown.clone()), Some((200.0, 50.0)), "{label} on the page");
+        mcp_allowed(&mut h, "set_tool", json!({ "operation": name, "tool": "SLOW" }));
+        assert_eq!(op_of(&h, name), shown, "{label}: the page shows what the command gives");
+    }
+}

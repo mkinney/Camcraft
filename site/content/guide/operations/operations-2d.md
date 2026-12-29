@@ -12,13 +12,20 @@ the tabs themselves and what a click picks, see that page; for what a
 refusal means in general, see [Reading a refusal](@/guide/reference/refusals.md).
 
 Lengths are in mm (inches in an inch document), feeds in mm/min (in/min).
-The defaults below are what a freshly created operation starts with: feed
-1200, plunge feed 300, climb milling on, clearance 25 above the stock top,
-top at the model top, bottom at the model bottom, stepdown 5, stepover 3
+The defaults below are what a freshly created operation starts with: a feed
+and a plunge feed from its tool, climb milling on, clearance 25 above the stock
+top, top at the model top, bottom at the model bottom, stepdown 5, stepover 3
 and, where a kind has one, a retract plane 10 above the stock top. A
 retyped operation keeps the numbers it already had. Pocket, 2D Adaptive
 and 2D Offset size their entry helix to 0.4 x the tool radius when created
 with a tool.
+
+The feed comes from the tool: the cutting-data row for the material, else the
+feed that the tool states, 1200 at most. The plunge feed is a quarter of the
+feed, 300 at most. A tool that states no feed gives 1200 and 300. When you
+choose another tool, a feed that you did not type can go down. It does not go
+up, unless the new tool has a row for the material.
+A Drill and a Thread take the full feed of the tool.
 
 Every kind checks its tool. Face, Contour, Pocket, Adaptive, Offset, Slot,
 Trochoidal slot, Circular and Bore cut with a flat end mill or bull-nose;

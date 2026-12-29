@@ -66,6 +66,11 @@ impl EditOperationLinks {
                     ).or_else(|| crate::turn_feed::on_tool_change(world, prev.setup.as_deref(), &next.params, next.spindle_rpm, &prev.tool, &t)) {
                         next.params = p;
                     }
+                    // #9884: a milling feed that is still a start value goes down to the new tool's.
+                    let open = crate::open_feeds::of(world, &entity);
+                    if let Some(p) = crate::mill_feed::on_tool_change(world, prev.setup.as_deref(), &next.params, open, &prev.tool, &t) {
+                        next.params = p;
+                    }
                 }
             }
             next.tool = tool.to_string();
