@@ -288,6 +288,7 @@ fn stamp_full(
     super::stamp_8795::write(params, &mut h); // #8795: a stay-down arc whose chord the levels above cut
     super::stamp_8925::write(params, &mut h); // #8925, #9037: the stock under the leads of a later depth band
     super::stamp_9001::write(world, (op_name, tool_name), setup, src, params, &mut h); // #9001: the shank and the holder on a rapid beside or over standing stock
+    super::stamp_9412::write(world, op_name, setup, src, &mut h); // #9412: an uncut round of the setup before, for an operation on the stock
     super::stamp_9289::write(world, setup, src, params, &mut h); // #9289: the cutter on a rapid in the true circle of a round stock
     super::stamp_9335::write(world, setup, src, params, &mut h); // #9335: the same for a round that lies on its side
     super::stamp_9360::write(world, setup, src, params, &mut h); // #9360: the cutter on a rapid in metal that the slices of the stock miss
