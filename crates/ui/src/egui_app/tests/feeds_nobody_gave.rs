@@ -309,3 +309,35 @@ fn a_duplicate_has_its_own_marks_and_a_deleted_tool_leaves_the_stored_feed() {
     mcp_allowed(&mut h, "set_tool", json!({ "operation": "FACE", "tool": "MILL 2" }));
     assert_eq!((stored(&h, "FACE").0.0, pair_of(&op_of(&h, "FACE")).0), (100.0, 100.0));
 }
+
+/// #9884: the page of a new pocket says in a line of its own that the tool states no feed, and
+/// says nothing about a tool that states one. A tip of a row is not enough: nobody sees it.
+#[test]
+fn the_page_says_that_the_tool_states_no_feed() {
+    use camcraft_app::commands::{AddTool, SetStock};
+    for (feed, says) in [(600.0, false), (0.0, true)] {
+        let mut st = State::new();
+        let mill = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").map(|(_, t)| t).expect("catalog");
+        let mill = camcraft_app::tools::Tool { cutting: Vec::new(), ..mill };
+        st.history.execute(&st.world, AddTool::new(&st.world, "MILL", mill.clone()).expect("tool"));
+        let block = camcraft_app::stock::StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 };
+        st.history.execute(&st.world, SetStock::new(&st.world, block, Default::default()).expect("stock"));
+        // The edit of a tool refuses a feed of 0; an old project can hold one.
+        let tool = camcraft_app::tools::Tool { feed, ..mill };
+        let e = model::find_by_name(&st.world, "MILL").expect("tool");
+        e.entity_view(&st.world).set(camcraft_app::schema::ToolDef { tool, number: None });
+        let kind = (0..camcraft_app::operation::KindInfo::ALL.len())
+            .find(|i| matches!(camcraft_app::operation::seed_params(*i), OpParams::Pocket { .. }))
+            .expect("pocket");
+        crate::actions::add_operation_with(&mut st, kind, "MILL");
+        st.drain_actions();
+        st.sync_ops_ui();
+        assert_eq!(st.status.contains("states no feed"), says, "{}", *st.status);
+        st.op_tab = crate::egui_app::op_tabs::SEC_FEEDS;
+        let mut h = Harness::builder()
+            .with_size(egui::Vec2::new(620.0, 900.0))
+            .build_ui_state(|ui, st: &mut State| crate::egui_app::pages::properties(ui, st, &crate::egui_app::theme::current()), st);
+        h.run_steps(4);
+        assert_eq!(h.query_by_label_contains("'MILL' states no feed").is_some(), says, "the line on the page, tool feed {feed}");
+    }
+}

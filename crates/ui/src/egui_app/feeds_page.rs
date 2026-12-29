@@ -18,7 +18,7 @@ use camcraft_app::tools::ToolMaterial;
 use camcraft_app::units;
 
 use super::fields::combo;
-use super::layout::{button_enabled, group, hint, list_row, list_row_wrapped, prop_row, prop_row_hint};
+use super::layout::{button_enabled, group, hint, list_row, list_row_wrapped, note, prop_row, prop_row_hint};
 use crate::state::{CommandKind, State};
 
 /// The flute counts the combo offers (a stated odd count outside it is
@@ -34,7 +34,7 @@ pub(super) fn cutting_group(ui: &mut Ui, state: &mut State, name: &str) {
     };
     group(ui, "Cutting data", None, |ui| {
         if let Some(advice) = camcraft_app::open_feeds::no_feed_advice(&state.world, name) {
-            hint(ui, &advice);
+            note(ui, advice);
         }
         body(ui, state, name, &op);
     });
