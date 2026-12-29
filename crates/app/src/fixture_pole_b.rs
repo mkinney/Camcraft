@@ -9,9 +9,11 @@
 //! the sweep turns between them: the posted reading takes the one that the
 //! table holds.
 //!
+//! A table with an A about X and no other rotary has no B at all. Its turns
+//! are read as an angle about X ([`crate::swing_pieces`], #9863).
+//!
 //! Not read here: a chain with A outside whose travel permits only A -90
-//! B 180 (#9846), and a lone A table, where some posts turn A about X with no
-//! regard to the stated B (#9863).
+//! B 180 (#9846).
 //!
 //! Provenance: RS-274 rotary letters and the singular pose of a two-rotary
 //! chain (J. J. Craig, "Introduction to Robotics", ch. 2-4), through our own
@@ -49,7 +51,7 @@ fn posted(m: &Machine, path: &Toolpath) -> Option<Toolpath> {
     }
     let mut track = tilt_chain::JointTrack::new(m);
     if !track.has_pair() {
-        return None; // one rotary: no solver chooses a B (#9863)
+        return None; // one rotary: `swing_pieces` reads its turns
     }
     let mut out = path.clone();
     let mut changed = false;
@@ -80,7 +82,7 @@ fn in_half_turn(b: f64) -> f64 {
 /// steel that stands still read at the table angle where the table turns
 /// under a tilting head (#9778). Where the post writes a different B at a
 /// pose along Y, the path with that B is read too, and a strike on either one
-/// counts.
+/// counts. The same applies to a turn that a lone A table makes about X.
 ///
 /// # Errors
 /// By name, when the pose of the machine cannot be read.
@@ -104,14 +106,22 @@ pub(crate) fn swept_hits(
         Ok(hits)
     };
     let mut hits = read(path)?;
-    if let Some(at_posted_b) = machine::of_setup(world, op.setup.as_deref()).1.and_then(|m| posted(&m, path)) {
+    let Some(m) = machine::of_setup(world, op.setup.as_deref()).1 else { return Ok(hits) };
+    if let Some(at_posted_b) = posted(&m, path) {
         add_new(&mut hits, read(&at_posted_b)?);
+    }
+    if let Some(turns) = crate::swing_pieces::about_x(&m, path) {
+        let struck = read(&turns.path)?.into_iter().filter_map(|w| match w {
+            Warning::FixtureHit { at, fixture_part } => turns.source(at).map(|at| Warning::FixtureHit { at, fixture_part }),
+            _ => None,
+        });
+        add_new(&mut hits, struck);
     }
     Ok(hits)
 }
 
 /// `more` onto `hits`, one report for each move.
-fn add_new(hits: &mut Vec<Warning>, more: Vec<Warning>) {
+fn add_new(hits: &mut Vec<Warning>, more: impl IntoIterator<Item = Warning>) {
     for w in more {
         if !hits.iter().any(|h| same_move(h, &w)) {
             hits.push(w);

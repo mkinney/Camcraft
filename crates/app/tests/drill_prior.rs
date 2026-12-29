@@ -89,6 +89,9 @@ mod faced_side_9365;
 // #9392: the same, where cusps or a slope stand at that side.
 #[path = "drill_prior/cusped_side_9392.rs"]
 mod cusped_side_9392;
+// #9670: steep flanks, thin crossing teeth, fine cusps, and non-quarter thin posts.
+#[path = "drill_prior/edge_cases_9670.rs"]
+mod edge_cases_9670;
 // #9373: a low rapid through a rib of a carried model that no grid column shows.
 #[path = "drill_prior/carried_rib_9373.rs"]
 mod carried_rib_9373;
