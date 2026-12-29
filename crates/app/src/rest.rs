@@ -66,17 +66,20 @@ pub use copy_gap::{CopyGap, copy_gap};
 pub(crate) mod credit;
 mod declared_over;
 mod declared_past;
+mod dive_places;
 mod highest;
 pub use declared_over::{DeclaredReach, declared_reach};
 pub(crate) use declared_past::{Past, carried_solids, declared_gaps, gaps_between, gaps_touched, stands_past};
 mod behind_clip;
 pub(crate) use behind_clip::BehindClip;
 mod others;
-pub(crate) use others::places_of_others;
+pub(crate) use others::{Proof, blocks_of_others_at, blocks_past_the_first, places_of_others};
 pub(crate) mod pilots; pub mod opened; // #4889: what a V2 hole may count on
-mod one_part; mod plan; mod plate;
+mod on_the_table;
+pub(crate) use on_the_table::OnTheTable;
+mod one_part; mod plan; mod plate; mod reach_box; mod cut_reading;
 pub(crate) use plan::{SharedCuts, cut_before};
-pub(crate) use one_part::{OnePart, write_ahead};
+pub(crate) use one_part::{OnePart, write_ahead}; pub(crate) use plate::pitch_stretch;
 mod cuts_there;
 pub(crate) use cuts_there::CutsThere;
 pub use plan::prior_plan;
@@ -161,7 +164,7 @@ pub fn prior_digest(world: &World, name: &str, setup: Option<&str>) -> Option<u6
             return Some(h.finish());
         }
     };
-    let copies = copies::term(world, name, &chain); // #9212
+    let copies = copies::term(world, name, setup, &chain); // #9212
     if !chain.crosses() && copies.is_none() {
         let ahead = chain.into_ops();
         return ahead.iter().any(|a| a.cut).then(|| digest_of(&ahead));
@@ -300,7 +303,8 @@ impl PriorPlan {
         sweep(&mut held, &self.ahead)?;
         for (turn, ops) in &self.carried {
             held = match held {
-                Held::Carried(c) => Held::Carried(c.carry_through(turn)?),
+                // #9351: laws read this grid, so it covers what a tilt leaves between the columns.
+                Held::Carried(c) => Held::Carried(c.carry_read(turn, stock_sim::TiltRead::Covering)?),
                 // `prior_plan` builds every crossing plan carried.
                 Held::Plain(_) => return Err("a plain prior stock cannot be carried between setups".into()),
             };

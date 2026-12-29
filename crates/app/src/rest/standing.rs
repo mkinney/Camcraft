@@ -19,7 +19,7 @@ use super::{Chain, Entry, Segment, carry, chain_of_placed, passed};
 use crate::rest::ahead::{Ahead, all_ahead_placed, digest_of};
 use crate::stock_sim::route::blocks_differ;
 use crate::stock_sim::held::Held;
-use crate::stock_sim::{Dexel, Touched, active_folder_of, plan_placed_ops, refuse_unjudged};
+use crate::stock_sim::{Dexel, TiltRead, Touched, active_folder_of, plan_placed_ops, refuse_unjudged};
 
 /// The setups that the stock of `setup` passes with the cuts of the program in
 /// them, from the block that it is made of, when a cut stands behind a clip, or
@@ -123,22 +123,24 @@ pub fn clipped_digest(world: &World, name: &str, setup: Option<&str>) -> Option<
 /// on the block of the first segment, also when that setup cuts nothing.
 /// The cell resolves the cutters and `finest`: the radius of the probe that reads
 /// the height (#9266), or infinity.
+/// A law asks for the covering read of a tilted turn (#9351).
 ///
 /// # Errors
 /// Each refusal of the program sim.
-pub fn standing_stock(world: &World, name: &str, setup: Option<&str>, finest: f64) -> Result<Option<Dexel>, String> {
-    standing_held(world, name, setup, finest)?.map(Held::into_tops).transpose()
+pub fn standing_stock(world: &World, name: &str, setup: Option<&str>, finest: f64, read: TiltRead) -> Result<Option<Dexel>, String> {
+    standing_held(world, name, setup, finest, read)?.map(Held::into_tops).transpose()
 }
 
-/// [`standing_stock`] for the touch of a probe (#8777).
+/// [`standing_stock`] for the touch of a probe (#8777). The probe measures the
+/// height, so a tilted turn is read exactly (#9351).
 ///
 /// # Errors
 /// As [`standing_stock`].
 pub fn standing_touched(world: &World, name: &str, setup: Option<&str>, finest: f64) -> Result<Option<Touched>, String> {
-    standing_held(world, name, setup, finest)?.map(Held::into_touched).transpose()
+    standing_held(world, name, setup, finest, TiltRead::Exact)?.map(Held::into_touched).transpose()
 }
 
-fn standing_held(world: &World, name: &str, setup: Option<&str>, finest: f64) -> Result<Option<Held>, String> {
+fn standing_held(world: &World, name: &str, setup: Option<&str>, finest: f64, read: TiltRead) -> Result<Option<Held>, String> {
     let Some(segments) = cuts_behind_a_clip(world, name, setup)? else { return Ok(None) };
     let into = segments.last().and_then(|s| s.setup.clone()).ok_or("no setup")?;
     let ops: Vec<_> = segments.iter().flat_map(|s| &s.ops).filter_map(|a| crate::model::find_by_name(world, &a.name).map(|e| (a.name.clone(), e))).collect();
@@ -150,7 +152,7 @@ fn standing_held(world: &World, name: &str, setup: Option<&str>, finest: f64) ->
     let first = planned.first().map(|p| crate::setup::effective(world, p.setup.as_deref()));
     let end = first.and_then(|first| segments.iter().position(|s| s.setup == first)).map_or(segments.len(), |i| i + 1);
     let lead = segments.into_iter().take(end).map(|s| s.setup).collect();
-    Ok(Some(carry::walk(world, &planned, lead, Some(&into), false, finest)?.held))
+    Ok(Some(carry::walk(world, &planned, lead, (Some(&into), read), false, finest)?.held))
 }
 
 fn all_disabled_folders(world: &World, ops: &[(String, flecs_ecs::prelude::Entity)]) -> bool {
@@ -209,7 +211,7 @@ pub type CarriedBody = (super::Bounds, Touched);
 /// # Errors
 /// As `carried_stock_body`.
 pub fn carried_touched(world: &World, name: &str, setup: Option<&str>, tool_r: f64, block: super::Bounds) -> Result<Option<CarriedBody>, String> {
-    let Some((bounds, _)) = super::carried_stock_body(world, name, setup, tool_r, block)? else { return Ok(None) };
+    let Some((bounds, _)) = super::carried_stock_body(world, name, setup, tool_r, block, TiltRead::Exact)? else { return Ok(None) };
     let body = super::entered_body(world, name, setup, tool_r)?;
     Ok(body.map(|(_, body)| (bounds, Touched::from(body.as_ref().clone()))))
 }
@@ -247,7 +249,8 @@ fn carried_placed_ops(world: &World, name: &str, setup: Option<&str>) -> Result<
 
 /// The carried stock body entering `setup` before `name`, expanding active
 /// pattern-folder copies (#9266); `None` when no cuts precede it on the chain.
-/// The cell resolves the cutters and `tool_r`, as in `carried_stock_body`.
+/// The cell resolves the cutters and `tool_r`, as in `carried_stock_body`. The
+/// setup probe reads it, so a tilted turn is read exactly (#9351).
 ///
 /// # Errors
 /// Each refusal of pattern placement expansion or program carry simulation.
@@ -270,7 +273,7 @@ pub fn carried_placed_body(world: &World, name: &str, setup: Option<&str>, tool_
         .and_then(|first| chain.segments.iter().position(|s| s.setup == first))
         .map_or(chain.segments.len(), |i| i + 1);
     let lead = chain.segments.into_iter().take(end).map(|s| s.setup).collect();
-    let touched = carry::walk(world, &planned, lead, Some(&into), false, tool_r)?
+    let touched = carry::walk(world, &planned, lead, (Some(&into), TiltRead::Exact), false, tool_r)?
         .held
         .into_touched()?;
     let bounds = super::bounds_in(touched.grid(), block)

@@ -100,6 +100,8 @@ mod carry_side_section;
 mod carry_spans;
 // #5435: any other rigid turn.
 mod carry_tilt;
+// #9351: the read of a tilted turn that a law judges.
+mod carry_cover;
 mod columns;
 mod cut;
 mod dexel;
@@ -193,7 +195,7 @@ mod scan_near;
 mod scan_reach;
 mod scan_turned;
 // #6224: the sure cut, a column grid that bounds each whole cell from above.
-mod sure;
+mod sure; mod sure_cover; pub(crate) use sure_cover::SureCuts; // #9581
 mod lay; // #9212
 // #9175: the stock that stands beside the own block of a setup.
 mod standing_rim;
@@ -217,6 +219,7 @@ pub use carried_boundary_scan::{
 pub use carried_scan_work::{ScanWork, SCAN_WORK_BUDGET};
 pub use carry_side::{CarryTurn, SideTurn, FIELD_SIDE_CARRY_REFUSAL};
 pub use carry_tilt::{TiltTurn, FIELD_TILT_CARRY_REFUSAL};
+pub use carry_cover::TiltRead;
 pub use at_start::{first_level_top, region_top, ProgramAhead, StockAtStart};
 pub use at_start_level::{LevelTop, Unproven, STOCK_AT_START_NOTE};
 pub use swept_top::{swept_top, Capsule, SweptTop};
