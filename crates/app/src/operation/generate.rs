@@ -5361,7 +5361,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     &mut warns,
                     &path,
                     &material.facets,
-                    stock_facets.as_deref(),
+                    (stock_facets.as_deref(), ctx.round_bar), // #9852
                     &cutter,
                     (tol, material.excess),
                     rotary_axis.as_ref(),
