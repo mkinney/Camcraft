@@ -1,12 +1,12 @@
 //! #9884: a new milling operation starts at the feed that its tool states, and plunges
 //! at a quarter of it. A typed feed, a saved project and the row of the material keep
-//! their numbers, and another tool lowers a feed that is still a start value.
+//! their numbers.
 //!
 //! Gate map (M4.4): covers app::mill_feed, app::operation::seed (seed_for_tool),
-//! app::commands (EditOperationLinks), app::mcp (add_operation, set_tool).
+//! app::mcp (add_operation), app::project (a saved feed).
 //! Provenance: our own tests over our own command model.
 
-use camcraft_app::commands::{AddTool, CreateOperation, EditOperationLinks, EditOperationParams, GenerateOperation, History, SetStock, SetWorkMaterial};
+use camcraft_app::commands::{AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, SetStock, SetWorkMaterial};
 use camcraft_app::mcp::Server;
 use camcraft_app::mill_feed::feeds_mut;
 use camcraft_app::operation::{self, KindInfo, OpParams, OpType, SrcRef};
@@ -52,23 +52,18 @@ fn seeded(w: &World, kind: usize, tool: &Tool) -> OpParams {
     p
 }
 
-/// A stocked document with the tools `T` and `T2`, and a new Face `Op` on `T`.
-fn doc(tool: Tool, other: Tool, material: Option<WorkMaterial>) -> (World, History) {
+/// A stocked document with the tool `T`, and a new Face `Op` on it.
+fn doc(tool: Tool, material: Option<WorkMaterial>) -> (World, History) {
     let (w, mut h) = (new_world(), History::default());
     if material.is_some() {
         h.execute(&w, SetWorkMaterial::new(&w, material).expect("material"));
     }
     h.execute(&w, AddTool::new(&w, "T", tool).expect("tool"));
-    h.execute(&w, AddTool::new(&w, "T2", other).expect("tool"));
     h.execute(&w, SetStock::new(&w, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"));
     let t = model::find_by_name(&w, "T").and_then(|e| model::tool_of(&w, &e)).expect("tool");
     let p = seeded(&w, OpType::Face.ordinal(), &t);
     h.execute(&w, CreateOperation::new(&w, "Op", "T", SrcRef::Stock, p).expect("operation"));
     (w, h)
-}
-
-fn retarget(w: &World, h: &mut History) {
-    h.execute(w, EditOperationLinks::new(w, "Op", Some("T2"), None).expect("another tool"));
 }
 
 fn posted(w: &World, what: &str) -> String {
@@ -131,7 +126,7 @@ fn a_new_operation_posts_the_feed_of_its_tool() {
         ("steel", Some(WorkMaterial::MildSteel), ["F102.", "F410."]),
         ("plastics", Some(WorkMaterial::Plastics), ["F150.", "F600."]),
     ] {
-        let (w, mut h) = doc(tabled(600.0), mill(300.0), material);
+        let (w, mut h) = doc(tabled(600.0), material);
         h.execute(&w, GenerateOperation::new(&w, "Op").expect("generate"));
         assert_eq!(f_words(&posted(&w, what)), want, "{what}");
     }
@@ -148,60 +143,23 @@ fn mcp_gives_the_feed_of_the_tool_and_a_named_feed_stays() {
         assert_ne!(r["isError"], json!(true), "{name}: {r}");
         r["structuredContent"].clone()
     };
-    for (name, feed) in [("T", 600.0), ("SLOW", 200.0)] {
-        call("add_tool", json!({ "name": name, "definition": project::tool_to_json(&mill(feed)), "holder": "none" }));
-    }
+    call("add_tool", json!({ "name": "T", "definition": project::tool_to_json(&mill(600.0)), "holder": "none" }));
     call("set_stock", json!({ "box": { "dx": 60.0, "dy": 60.0, "dz": 20.0 } }));
-    let mut feeds = |name: &str, tool: &str, params: Value, then: Option<&str>| {
-        call("add_operation", json!({ "kind": "Face", "tool": tool, "name": name, "params": params }));
-        if let Some(tool) = then {
-            call("set_tool", json!({ "operation": name, "tool": tool }));
-        }
+    let mut feeds = |name: &str, params: Value| {
+        call("add_operation", json!({ "kind": "Face", "tool": "T", "name": name, "params": params }));
         let job = call("get_job", json!({}));
         let op = job["operations"].as_array().and_then(|ops| ops.iter().find(|o| o["name"] == json!(name))).expect("the operation");
         let face = &op["params"]["face"];
         (face["feed"].as_f64(), face["plunge_feed"].as_f64())
     };
-    assert_eq!(feeds("A", "T", json!({}), None), (Some(600.0), Some(150.0)));
-    assert_eq!(feeds("B", "T", json!({ "feed": 777.0 }), None), (Some(777.0), Some(150.0)));
-    assert_eq!(feeds("C", "T", json!({ "feed": 777.0, "plunge_feed": 222.0 }), Some("SLOW")), (Some(777.0), Some(222.0)), "typed feeds stay");
-    assert_eq!(feeds("D", "T", json!({}), Some("SLOW")), (Some(200.0), Some(50.0)), "start values go down");
-}
-
-#[test]
-fn another_tool_lowers_a_start_value_in_one_undo_step() {
-    for (what, old, new, material, want) in [
-        ("a slower tool", mill(600.0), mill(300.0), None, (300.0, 75.0)),
-        ("a faster tool", mill(600.0), mill(900.0), None, (600.0, 150.0)),
-        ("a tool with the row", mill(600.0), tabled(600.0), Some(WorkMaterial::MildSteel), (410.0, 102.0)),
-        ("from a row to a tool without one", tabled(600.0), mill(300.0), Some(WorkMaterial::MildSteel), (300.0, 75.0)),
-    ] {
-        let (w, mut h) = doc(old, new, material);
-        let before = feeds_in(&w, "Op");
-        retarget(&w, &mut h);
-        assert_eq!(feeds_in(&w, "Op"), want, "{what}");
-        assert!(h.undo(&w));
-        assert_eq!(feeds_in(&w, "Op"), before, "{what}: undo");
-    }
-}
-
-#[test]
-fn a_typed_feed_and_an_old_start_value_with_another_tool() {
-    // Each of the two feeds on its own: the typed one stays, the start value goes down.
-    for (typed, want) in [((777.0, 150.0), (777.0, 75.0)), ((600.0, 111.0), (300.0, 111.0)), ((1200.0, 300.0), (300.0, 75.0))] {
-        let (w, mut h) = doc(mill(600.0), mill(300.0), None);
-        let mut p = model::find_by_name(&w, "Op").and_then(|e| model::operation_of(&w, &e)).expect("operation").params;
-        let (f, d) = feeds_mut(&mut p).expect("feeds");
-        (*f, *d) = typed;
-        h.execute(&w, EditOperationParams::new(&w, "Op", p).expect("typed"));
-        retarget(&w, &mut h);
-        assert_eq!(feeds_in(&w, "Op"), want, "typed {typed:?}");
-    }
+    assert_eq!(feeds("A", json!({})), (Some(600.0), Some(150.0)));
+    assert_eq!(feeds("B", json!({ "feed": 777.0 })), (Some(777.0), Some(150.0)));
+    assert_eq!(feeds("C", json!({ "feed": 1200.0, "plunge_feed": 300.0 })), (Some(1200.0), Some(300.0)), "typed feeds stay");
 }
 
 #[test]
 fn a_saved_project_keeps_its_old_feeds_and_posts_them() {
-    let (w, mut h) = doc(mill(600.0), mill(300.0), None);
+    let (w, mut h) = doc(mill(600.0), None);
     let mut p = model::find_by_name(&w, "Op").and_then(|e| model::operation_of(&w, &e)).expect("operation").params;
     let (f, d) = feeds_mut(&mut p).expect("feeds");
     (*f, *d) = (1200.0, 300.0); // what a project from before this rule holds

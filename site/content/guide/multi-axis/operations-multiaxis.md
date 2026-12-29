@@ -25,8 +25,8 @@ its tilt.
 The feed comes from the tool: the cutting-data row for the material, else the
 feed that the tool states, 1200 at most. The plunge feed is a quarter of the
 feed, 300 at most. A tool that states no feed gives 1200 and 300. When you
-choose another tool, a feed that you did not type can go down. It does not go
-up, unless the new tool has a row for the material.
+choose another tool for the operation, check the two feeds: the feed changes
+only when the new tool has a row for the material, and the plunge feed stays.
 
 Blue shows the operation travel; dashed orange shows approach and retract; gray shows the workpiece. These schematics are not generated NC paths and have no scale.
 

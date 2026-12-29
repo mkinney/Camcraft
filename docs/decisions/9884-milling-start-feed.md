@@ -12,17 +12,13 @@
   plunge feed before, and a row under 300 gave a plunge feed above the cutting feed.
 - **A tool that states no usable feed** (0, or not a number) leaves 1200 and 300. One that
   states less than 1 mm/min gives 1, because a post can write less as F0.
-- **Another tool**, by the command or on the open page, lowers a feed that is still a
-  start value: that of the kind, or that of the tool before for any of its materials. It
-  raises none, except from a row of the material, as before. The document does not say
-  who typed a number, so a typed number that equals a start value goes down too.
 - Slot Undercut takes the row of the material now. It took no feed of its tool before.
 
-**Why.** A 2D Pocket with a tool of F600 posted F1200 and F300, and nothing named it. A
-start value that only a new operation reads is not enough: the page of a new operation
-lets the user choose the tool after it is made.
+**Why.** A 2D Pocket with a tool of F600 posted F1200 and F300, and nothing named it.
 
-**Dropped.** The full feed of a tool above 1200, as a Drill takes it: the feed of a tool
+**Dropped.** A lower feed when the user chooses another tool later: the document does not
+say who typed a number, so a typed 1200 would go down too, and #9636 pins that a given
+feed stays. That is an issue of its own. The full feed of a tool above 1200, as a Drill takes it: the feed of a tool
 that nobody checked for the material would make a program faster. The user types it, or
 gives the tool a row. A refusal or a warning above the feed of the tool: the issue asks
 for none, because the stepover and the chip thinning move a milling feed. The return feed

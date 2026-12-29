@@ -276,8 +276,8 @@ fn each_door_moves_a_turning_and_a_milling_feed_by_its_own_rule() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// #9884: the ribbon and MCP start a milling operation at the feed of its tool, a quarter of it
-/// to plunge, and a slower tool on the open page gives what the command gives.
+/// #9884: the ribbon and MCP start a milling operation at the feed of its tool, and plunge at a
+/// quarter of it.
 #[test]
 fn each_door_starts_a_milling_operation_at_the_feed_of_its_tool() {
     let feeds = |mut p: OpParams| camcraft_app::mill_feed::feeds_mut(&mut p).map(|(f, d)| (*f, *d));
@@ -300,17 +300,5 @@ fn each_door_starts_a_milling_operation_at_the_feed_of_its_tool() {
         let (made, mounted, by_page) = selected_of(&h);
         assert_eq!((mounted.as_str(), feeds(by_page)), ("SLOW", Some((200.0, 50.0))), "{label} by the ribbon");
         assert_ne!(made, name);
-
-        let state = &mut h.state_mut().state;
-        state.pending.push_back(CommandKind::Select(Some(name.into())));
-        state.ui_target = UiTarget::Operation(name.into());
-        h.run_steps(3);
-        let state = &mut h.state_mut().state;
-        assert_eq!(state.op_ui.name, name, "its page is open");
-        state.put_tool_in_draft("SLOW");
-        let shown = state.op_ui.params.clone();
-        assert_eq!(feeds(shown.clone()), Some((200.0, 50.0)), "{label} on the page");
-        mcp_allowed(&mut h, "set_tool", json!({ "operation": name, "tool": "SLOW" }));
-        assert_eq!(op_of(&h, name), shown, "{label}: the page shows what the command gives");
     }
 }

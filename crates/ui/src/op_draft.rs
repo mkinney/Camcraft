@@ -186,10 +186,6 @@ impl State {
         if let Some(params) = camcraft_app::cutting_rows::retargeted_params(&self.op_ui.params, &t, material, document).or_else(|| camcraft_app::turn_feed::on_tool_change(&self.world, setup.as_deref(), &self.op_ui.params, self.op_ui.spindle_rpm, &old, &t)) {
             self.op_ui.params = params;
         }
-        // #9884, as `EditOperationLinks`.
-        if let Some(params) = camcraft_app::mill_feed::on_tool_change(&self.world, setup.as_deref(), &self.op_ui.params, self.op_ui.open, &old, &t) {
-            self.op_ui.params = params;
-        }
     }
 
     /// The document changed under the draft: the edits stay, and each field

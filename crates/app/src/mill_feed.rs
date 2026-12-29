@@ -1,38 +1,27 @@
-//! #9884: the start feeds of a milling operation, as its tool states them.
+//! #9884: the start feeds of a new milling operation, as its tool states them.
 //!
-//! - A new operation cuts at the feed of the row that names the material (#890).
-//!   Without such a row it cuts at the feed that the tool states
-//!   (`feed_rating::rated_feed`), and at most at the start value of its kind: so no
-//!   program feeds faster than before this rule.
+//! - It cuts at the feed of the row that names the material (#890). Without such a row
+//!   it cuts at the feed that the tool states (`feed_rating::rated_feed`), and at most
+//!   at the start value of its kind: so no program feeds faster than before this rule.
 //! - It plunges at a quarter of that, 300 mm/min at most, as a face to size does
 //!   (`open_feeds::plunge_of`, #9636).
 //! - A tool that states no usable feed leaves the start values of the kind.
-//! - Another tool can lower a feed that is still a start value: that of the kind, or
-//!   that of the tool before for any of its materials. It raises none, and a typed
-//!   number stays, as for an insert (`turn_feed`, #9631).
 //!
-//! A Drill and a Thread have their own rule (`feed_rating`), and so do the turning
-//! kinds (`turn_feed`). Nothing here runs on load, and nothing refuses a program.
+//! Only the start values are here. A change of the tool or of the material later goes by
+//! the rows (`cutting_rows`), and a typed number stays. A Drill and a Thread have their
+//! own rule (`feed_rating`), and so do the turning kinds (`turn_feed`). Nothing here runs
+//! on load, and nothing refuses a program.
 //!
 //! Provenance: our own rule over this repo's cutting-data rows.
 
-use flecs_ecs::prelude::World;
-
 use crate::cutting_rows::named_row;
-use crate::open_feeds::{OpenFeeds, plunge_of};
+use crate::open_feeds::plunge_of;
 use crate::operation::feed_rating::rated_feed;
 use crate::operation::{OpParams, seed_params};
 use crate::tools::{Tool, WorkMaterial};
 
-/// Two feeds (mm/min) that are the same number.
-const SAME: f64 = 1e-6;
-
 /// The cutting and the plunge feed, mm/min.
 type Feeds = (f64, f64);
-
-fn same(a: f64, b: f64) -> bool {
-    (a - b).abs() < SAME
-}
 
 /// The cutting and the plunge feed of a kind that mills; `None` for each other kind.
 pub fn feeds_mut(params: &mut OpParams) -> Option<(&mut f64, &mut f64)> {
@@ -91,30 +80,4 @@ pub(crate) fn seed_into(params: &mut OpParams, tool: &Tool, material: Option<Wor
     if let (Some(kind), Some((feed, plunge))) = (kind_start(params), feeds_mut(params)) {
         (*feed, *plunge) = start(tool, material, document, kind);
     }
-}
-
-/// `params` of an operation on `setup`, when its tool `old` is replaced by `new`: a feed
-/// that is still a start value goes down to that of `new`. A feed that `open` marks
-/// follows its tool where it runs (`open_feeds`), so its stored number stays. `None` when
-/// nothing moves.
-#[must_use]
-pub fn on_tool_change(world: &World, setup: Option<&str>, params: &OpParams, open: OpenFeeds, old: &str, new: &Tool) -> Option<OpParams> {
-    let kind = kind_start(params)?;
-    let (material, document) = (crate::stock_material::in_force(world, setup), crate::cutting::material_of(world));
-    let mut starts = vec![kind];
-    if let Some(old) = crate::model::find_by_name(world, old).and_then(|e| crate::model::tool_of(world, &e)) {
-        let rows = old.cutting.iter().filter(|r| !r.is_recipe()).map(|r| r.material);
-        starts.extend(rows.chain([None, material]).map(|m| start(&old, m, document, kind)));
-    }
-    let to = start(new, material, document, kind);
-    let mut next = params.clone();
-    let (feed, plunge) = feeds_mut(&mut next)?;
-    let mut moved = false;
-    for (field, marked, start_of, to) in [(feed, open.feed, (|s| s.0) as fn(&Feeds) -> f64, to.0), (plunge, open.plunge_feed, |s| s.1, to.1)] {
-        if !marked && to < *field && !same(to, *field) && starts.iter().any(|s| same(start_of(s), *field)) {
-            *field = to;
-            moved = true;
-        }
-    }
-    moved.then_some(next)
 }
