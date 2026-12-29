@@ -10,6 +10,9 @@ use super::*;
 
 #[path = "two_blocks_9270.rs"]
 mod two_blocks;
+// #9059: a thin strip of the block of a copy, beside the first block.
+#[path = "low_hop_strip_9059.rs"]
+mod strip;
 
 /// The hop of `d` at `holes` in a folder with a second copy at `by`, and the copy `off`.
 pub(super) fn folder(d: Doc, holes: [Hole; 2], by: Hole, off: Option<u32>) -> Doc {

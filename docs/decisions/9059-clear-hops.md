@@ -21,13 +21,20 @@
   (`StandingStock::fills`). There are two cases where it is not, and there each
   whole cell counts, as before this change:
   - *A carried stock* (review of #9077). The raw solid is a box from the declared
-    block and the carried body. That body does not show a rib between two cell
-    centres, and the setup's own grid does.
+    block and the carried body. At the review that body did not show a rib between
+    two cell centres, and the setup's own grid did. On the `main` of the refresh the
+    box goes out to that rib. The whole cell still counts: a box is not the stock.
   - *A pattern folder* (found at the refresh, by reading). Since #9212 the grid of
     the program ahead is the highest one of all copies, and the raw solid is
     the block at the first place only. The stock of a copy beside that block is
     read at the centres of the columns, so a thin strip of it, in a cell that the
-    first block fills in part, is seen only because the whole cell counts.
+    first block fills in part, is seen by this reading only because the whole cell
+    counts. Two other readings of `main` (what a copy meets past the first place,
+    and each rapid at each copy) see the strip too.
+
+  The strip, rib and corner tests of `drill_prior` stay green without this
+  condition (measured at the refresh). For the strip, the other two readings hold
+  the job. The condition stays as a second guard.
 
   So a hop beside such a block can be refused where nothing stands. It is safe.
 - `StandingStock::solid` keeps its meaning. The law for a leaning rapid (#9056)

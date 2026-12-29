@@ -1,10 +1,10 @@
 //! #9059 (review of #9077): a thin rib that an earlier setup left beside the
 //! block that the later setup declares. Setup1 cuts five through channels and
 //! leaves a rib between two cell centres. Setup2 carries that stock on its side
-//! and declares a block that ends before the rib. The carried body does not show
-//! the rib, so the raw solid ends at the declared block. Only the setup's own
-//! grid, which starts from the uncut stock, still holds it. A low hop takes the
-//! holder through the rib, and the post must refuse it.
+//! and declares a block that ends before the rib. A low hop takes the holder
+//! through the rib, and the post must refuse it. When this test was written the
+//! carried body did not show the rib, and only the setup's own grid held it. Now
+//! the raw solid goes out to the rib too, so two readings hold this post.
 //!
 //! Provenance: our own synthetic fixture (a 30 x 60 x 34 block); no vendor
 //! material.
@@ -41,11 +41,12 @@ fn through(y: f64) -> OpParams {
     p
 }
 
-/// Setup2's slot: the declared block is down to Z24 at Y 1.25 to 21.25.
+/// Setup2's slot: the declared block is down to Z24 at Y 0 to 20, its own side. A
+/// slot past that side cuts what stands outside the declared block, and is refused.
 fn block_down() -> OpParams {
     let mut p = slot(OX, 20.0);
     if let OpParams::Slot { a, b, top_z, clearance_z, bottom_z, .. } = &mut p {
-        (*a, *b) = (Point2::new(OX - 22.0, 11.25), Point2::new(OX + 22.0, 11.25));
+        (*a, *b) = (Point2::new(OX - 22.0, 10.0), Point2::new(OX + 22.0, 10.0));
         (*clearance_z, *top_z, *bottom_z) = (Height::fixed(50.0 + OZ), Height::fixed(30.0 + OZ), Height::fixed(10.0 + OZ));
     }
     p
@@ -106,7 +107,7 @@ fn held((warns, link, posted): (Vec<Warning>, usize, Result<(), String>)) -> (us
 }
 
 /// The cells of 0.375 mm have centres at Y22.6875 and Y23.0625: the rib is
-/// between the two, so the carried body does not show it.
+/// between the two, so no centre is in it.
 #[test]
 fn a_holder_through_a_carried_rib_between_two_cell_centres_holds_the_post() {
     let (link, refusal) = held(run((22.72, 23.03), 28.0));
