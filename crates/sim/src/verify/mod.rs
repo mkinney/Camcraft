@@ -344,6 +344,8 @@ mod thread_wall_grant_tests;
 mod turn_cells;
 mod turn_hidden;
 mod turning_chain;
+// #9778: the path in the machine frame, a table turning under a tilting head.
+mod table_turn;
 mod types;
 mod warning;
 pub(crate) mod wall_sliver;
@@ -420,6 +422,7 @@ pub use workholding::{
 pub use body_bands::{BodyBands, NeckBands, BODY_BANDS_CAP};
 pub use probe::Cutter;
 pub use rotary::{rotary_hits, RotaryAxis, RotaryLaw};
+pub use table_turn::{HeadTilt, MachinePath, TablePose, machine_path};
 pub use turning_chain::{ChainLink, ChainSpan, TurningChain};
 pub use chain_steel::{chain_work_hits, WorkHit, STEP_MM};
 pub use hole_wall::{HoleAxis, WALL_SAG, hole_is_round};
