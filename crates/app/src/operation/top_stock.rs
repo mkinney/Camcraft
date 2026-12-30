@@ -18,6 +18,9 @@ pub(super) use face_top::{face_seed, settle as settle_face_top};
 // #8152: the floors the cuts ahead cleared, read when the grid refuses a staged Face.
 mod face_floor;
 pub(super) use face_floor::Floors;
+// #9114: the same note in a tilted frame, with the depth of the first cut.
+mod frame_note;
+pub(super) use frame_note::{FrameStock, note_frame};
 
 /// Stored in existing path notes, not a new persisted verifier variant. This is
 /// advisory: the move-level collision laws still decide whether posting is safe.
@@ -39,23 +42,6 @@ pub(super) fn note(
              approach rapids may enter uncut stock; raise Top or face first"
         ));
     }
-}
-
-/// #9114: the note of a tilted frame, read along the tool axis. The frame's
-/// stock cap is the stock's own top for the operation's rapids; a declared
-/// box stock has no facets to read over the region, and a world-Z top is not
-/// the frame's top. The upright case keeps [`note`].
-pub(super) fn note_frame(path: &mut Toolpath, top: Option<f64>, stock_top: Option<f64>) {
-    let Some(top) = top.filter(|z| z.is_finite()) else {
-        return;
-    };
-    let Some(remaining) = stock_top.filter(|z| z.is_finite() && *z > top + Z_TOL) else {
-        return;
-    };
-    path.notes.push(format!(
-        "{TOP_STOCK_WARNING} the operation's top Z{top:.3} is below the stock top Z{remaining:.3} over its region - \
-         approach rapids may enter uncut stock; raise Top or face first"
-    ));
 }
 
 /// #1559: the top of the material standing over `region` when it is

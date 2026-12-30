@@ -2,6 +2,9 @@
 
 ## #9114 - Tilted 2D Contour: entry rapids into stock over Top Z, and the post is refused
 
+**Changed after review 6552538081:** items 4 and 5 below are replaced by
+items 10 to 12 at the end of this file. The rest stands.
+
 **What was decided.** Nine choices, taken unattended while the issue was
 worked (repro-first: the baseline readings are in the PR body).
 
@@ -32,8 +35,10 @@ worked (repro-first: the baseline readings are in the PR body).
    upright arm's note pipeline (facet read, `carried_note`) is not run for a
    tilted frame at all - that is the issue's second point: the tilted row
    carried no note. The upright arm is untouched.
-5. The app pin drops the world-Z stepdown assertion the #9058 probe gives;
-   the stepdown law of the first cut stays pinned at the motion level.
+5. The app pin drops the world-Z stepdown assertion the #9058 probe gives.
+   (Not right in the first version: "the stepdown law of the first cut stays
+   pinned at the motion level". The motion probe leaves out the level at Top
+   Z, which takes the carried stock in one cut.)
 6. The `contour_band_start_stock.rs` workaround rows retire: their
    `all=false` (the first rapid of a tilted job is not read) existed for
    #9114 alone, and the fix removes it, so every rapid of every row is read
@@ -202,3 +207,40 @@ cut-aware heightmap - the law's Rest - which the motion-level stop pins
 already cover. (9) The fixture chain is three statements and one clearance
 value in the test file; a revert to the machine-less pin restores the
 refusal-text assertion and loses the proof that the post is not refused.
+
+## After review 6552538081
+
+**What was decided.**
+
+10. **The tilted note gives the depth of the first cut.** The first level is at
+    Top Z and takes all the stock over it, as in the upright case. The plunge
+    depth law (#3679) is silent in a tilted plane, and `RapidInStock` held
+    these jobs before by accident. So the job would post a first cut far over
+    the stepdown with no number. The note now says at which height the first
+    cut runs and how much stock it can engage
+    (`top_stock/frame_note.rs`).
+11. **The note reads the stock where the tool goes**, on the stock's own facets
+    in the plane's frame, not the highest corner of the box. For a 2D Contour
+    that is the band beside the wall and the sweep of the leads
+    (`contour_travel::reach`). A job with no stock over Top there gets no note.
+    Only a stock that cannot be read gives its highest corner, which is never
+    too low. The text no longer says that rapids may enter the stock.
+12. **A scoped salt** (`stamp_9114.rs`): each 2D Contour with a tilt that was
+    saved before reads Stale one time. Other kinds keep their stamp, because
+    their paths did not change. They get the new note when they are generated
+    again.
+
+**What was dropped.** The finding `PlungeTooDeep` in a tilted plane: it needs
+the law to read a descent along the tool axis against the stock in that frame.
+With the corner cap as the stock top it would report too much, and #3679 made
+it silent there on purpose. The note is the smaller of the two repairs that the
+review names. A cut of the first level in steps was dropped too: the upright
+case does not do it.
+
+**Known limits.** The cuts of the operations ahead are not read in a tilted
+plane, so after a Face the note can name stock that is gone. The text says
+that it reads the stock without the cuts ahead. The depth is an upper bound.
+
+**What it would cost to change later.** The note is one function and one call.
+Without the salt, an old path keeps its low rapid until the next Generate, and
+its post stays held by `RapidInStock`.

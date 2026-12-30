@@ -202,6 +202,15 @@ fn bites(t: &Toolpath, stock: f64) -> [(f64, String); 2] {
     worst
 }
 
+/// The depth that a note gives for the first cut, in mm.
+fn first_cut_depth(tp: &camcraft_app::schema::Toolpath) -> Option<f64> {
+    let words = ["the first cut at Z25.000 can engage up to ", "the first level engages "];
+    tp.path.notes.iter().find_map(|n| {
+        let rest = words.iter().find_map(|w| n.split(w).nth(1))?;
+        rest.split(" mm").next()?.parse().ok()
+    })
+}
+
 /// The words of the note of the upright case (#104, #1559).
 fn noted(tp: &camcraft_app::schema::Toolpath) -> bool {
     tp.path.notes.iter().any(|n| n.starts_with("Top below stock") || n.starts_with("Carried stock"))
@@ -212,10 +221,11 @@ fn noted(tp: &camcraft_app::schema::Toolpath) -> bool {
 /// rapid stopped at Top + the plunge height along the tool axis instead of
 /// reading the stock over Top Z; the baseline reading of this pin is a
 /// rapid that ends 7.637 mm in stock, at world Z 22.36 (move #745), and
-/// the issue reports the post refuses it. The stepdown
-/// law of the first cut is pinned at the motion level (the tilted Plunge row
-/// of `contour_band_arc_lane.rs`), because the world-Z probe of this file
-/// also reads the bottom level of a tilted ring under the box's bottom face.
+/// the issue reports the post refuses it. The first
+/// level takes all the stock over Top in one cut, as the upright one does; its
+/// depth is in the note, which the next two tests pin. The world-Z probe of
+/// this file cannot measure it: it also reads the bottom level of a tilted
+/// ring under the box's bottom face.
 /// The rapid pin is the issue's own law - a rapid ENDS at or over the stock:
 /// the band-start retraction that lifts a tilted ring back to clearance ends
 /// over the stock and travels through the kerf its earlier cuts cleared, which
@@ -229,10 +239,9 @@ fn the_tilted_entry_rapid_ends_over_the_stock_and_the_post_is_not_held() {
         let [(feed, feed_at), (rapid, rapid_at)] = bites(t, stock);
         let label = format!("stock Z{stock}");
         // Sanity: the operation still cuts its stock (the fix must not turn
-        // the path into no-cut). The stepdown law of the first cut is pinned
-        // at the motion level, not here: the world-Z probe also reads the
-        // bottom level of the tilted ring, which leaves the box under its
-        // bottom face.
+        // the path into no-cut). It says nothing about the first cut: the
+        // world-Z probe also reads the bottom level of the tilted ring,
+        // which leaves the box under its bottom face.
         assert!(feed > 1.0, "{label}: the path cuts the stock; {feed_at}; notes {:?}", t.notes);
         assert!(
             rapid <= 1e-3,
@@ -258,5 +267,25 @@ fn the_tilted_operation_under_stock_carries_the_note_of_the_upright_case() {
         assert!(noted(&up), "upright stock Z{stock}: the control carries no note; notes {:?}", up.path.notes);
         let (tp, _) = generate(stock, 2.0, Some(tilt()));
         assert!(noted(&tp), "stock Z{stock}: no note of the stock over Top; notes {:?}", tp.path.notes);
+    }
+}
+
+/// Review 6552538081: the first level takes the stock over Top in one cut. The
+/// upright job says how much; the tilted one was refused before, and must not
+/// post without that number. The stock stands 10 mm over Top at Z35; along an
+/// axis that leans by 10 degrees the box is up to `45 sin 10` higher at its
+/// edge, and never lower than its top at the axis.
+#[test]
+fn the_tilted_note_gives_the_depth_of_the_first_cut() {
+    let (sin, cos) = 10.0_f64.to_radians().sin_cos();
+    for stock in [30.0, 35.0] {
+        let (up, _) = generate(stock, 2.0, None);
+        let depth = first_cut_depth(&up).unwrap_or_else(|| panic!("upright stock Z{stock}: {:?}", up.path.notes));
+        assert!((depth - (stock - TOP)).abs() < 1e-3, "upright stock Z{stock}: {depth}");
+        let (tp, _) = generate(stock, 2.0, Some(tilt()));
+        let depth = first_cut_depth(&tp).unwrap_or_else(|| panic!("tilted stock Z{stock}: no depth in {:?}", tp.path.notes));
+        assert!(depth >= stock - TOP, "tilted stock Z{stock}: {depth} is under the stock over Top");
+        let corner = BOX * sin + stock * cos - TOP;
+        assert!(depth <= corner + 1e-3, "tilted stock Z{stock}: {depth} is over the highest corner, {corner}");
     }
 }

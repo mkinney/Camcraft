@@ -12,7 +12,7 @@ use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geometry::{Point3, Triangle, slice};
 use camcraft_motion::links::{Link, Links};
-use camcraft_motion::machining2d::{ContourParams, Lead, Side, contour_whole_bodies, contour_whole_bodies_with_avoid};
+use camcraft_motion::machining2d::{ContourParams, Lead, Side, contour, contour_whole_bodies, contour_whole_bodies_with_avoid};
 use camcraft_motion::tools::ToolGeom;
 use camcraft_motion::verify::{AvoidItem, AvoidSpec, Cutter};
 
@@ -298,8 +298,8 @@ fn the_entry_arc_of_a_later_band_steps_down_with_another_transition() {
 
 /// #9114: the first entry rapid of a tilted frame reads the stock's own top.
 /// It stopped at Top + the plunge height before, inside a stock that stands
-/// higher, and the post was refused. The row that posts today (stock Z 27,
-/// the plunge height over Top) keeps its stop over the stock.
+/// higher, and the post was refused. At stock Z 27 (the plunge height over Top)
+/// it stopped on the stock; it stops the plunge height over it now, at Z 29.
 #[test]
 fn the_first_entry_rapid_of_a_tilted_frame_ends_over_the_stock() {
     for stock in [27.0, 30.0, 35.0] {
@@ -316,6 +316,31 @@ fn the_first_entry_rapid_of_a_tilted_frame_ends_over_the_stock() {
                 panic!("{label}: no entry rapid before the first plunge; notes {:?}", t.notes);
             };
             assert!(stop >= stock - 1e-6, "{label}: the rapid ends at Z{stop:.3}, under the stock at Z{stock:.3}; notes {:?}", t.notes);
+        }
+    }
+}
+
+/// #9114: the dive from one closed ring to the next one of the same level
+/// (`plunge_contour_auto`) reads the stock's own top in a tilted frame too.
+#[test]
+fn the_ring_to_ring_rapid_of_a_tilted_frame_ends_over_the_stock() {
+    let mut f = stepped(TOWER_X, &[(10.0, TOP)]);
+    f.extend(stepped(30.0, &[(10.0, TOP)]));
+    let rings = slice::slice(&f, TOP - 1e-3).unwrap();
+    for pass in [Link::Retract, Link::Clearance] {
+        for stock in [30.0, 35.0] {
+            let mut p = params(Entry3D::Plunge, None);
+            (p.clearance_z, p.retract_z, p.links.pass) = (stock + 10.0, stock + 5.0, pass);
+            p.links.approach.stock_top = Some(stock);
+            p.links.approach.plunge_height = 2.0;
+            p.links.approach.rapid_at_stock_cap = true;
+            let t = contour(&rings, &p).unwrap();
+            let label = format!("{pass:?} stock Z{stock}");
+            let at_top = |m: &&camcraft_motion::cl::Move| m.kind == MoveKind::Plunge && (m.to.z - TOP).abs() < 1e-6;
+            let starts: Vec<f64> = t.moves.iter().filter(at_top).map(|m| m.from.z).collect();
+            assert_eq!(starts, [stock + 2.0; 2], "{label}: one plunge for each ring at Top Z; notes {:?}", t.notes);
+            let [_, rapid] = bites(&t, stock);
+            assert!(rapid.0 <= 1e-3, "{label}: rapid {:.3} mm into stock, {}", rapid.0, rapid.1);
         }
     }
 }
