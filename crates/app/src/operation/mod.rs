@@ -419,7 +419,7 @@ pub use first_traverse_live::{cache_revision as display_revision, effective_warn
 pub use first_traverse_script_cache::script_digest_computes;
 mod first_traverse_posed;
 pub(crate) use first_traverse_posed::turns_work;
-mod first_traverse_table;
+mod first_traverse_table; mod tilted_retract; // #9847
 // #5798: the stock and part top in a tilted frame.
 mod tilted_top;
 mod top_stock; mod contour_exit; mod contour_first_plan; mod contour_travel;
