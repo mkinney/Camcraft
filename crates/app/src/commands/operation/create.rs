@@ -5,7 +5,7 @@
 
 use flecs_ecs::prelude::World;
 
-use crate::commands::{Command, CommandError};
+use crate::commands::{Command, CommandError, turn_places};
 use crate::model;
 use crate::operation::{OpParams, SrcRef};
 use crate::schema::{Location, Operation, OperationMeta, Toolpath};
@@ -96,7 +96,10 @@ impl CreateOperation {
         src: SrcRef,
         params: OpParams,
     ) -> Result<Self, CommandError> {
-        Self::build(world, setup.map(str::to_owned), name, tool, src, params, false, false, None)
+        let mut cmd = Self::build(world, setup.map(str::to_owned), name, tool, src, params, false, false, None)?;
+        // The probe of "Probe work offset" finds its target again, so no step asks for it (#8684).
+        cmd.meta.needs_review.clear();
+        Ok(cmd)
     }
 
     /// Create an operation with an optional per-operation spindle speed override (#5172).
@@ -222,23 +225,22 @@ impl CreateOperation {
         let coolant = crate::setup_mount::machine_of(world, setup.as_deref())
             .1
             .map_or_else(Default::default, |m| crate::operation::CoolantMode::new_operation_default(&m));
-        let cmd = CreateOperation {
-            name: name.to_string(),
-            meta: OperationMeta { order: Some(order), ..Default::default() },
-            reordered,
-            operation: Operation {
-                tool: tool.to_string(),
-                src,
-                params,
-                stamp: None,
-                setup,
-                area: Default::default(),
-                coolant,
-                after: Default::default(),
-                suppressed: false,
-                spindle_rpm,
-            },
+        let operation = Operation {
+            tool: tool.to_string(),
+            src,
+            params,
+            stamp: None,
+            setup,
+            area: Default::default(),
+            coolant,
+            after: Default::default(),
+            suppressed: false,
+            spindle_rpm,
         };
+        // #10182: no check of this setup reads a jaw of another one. An inspection cuts nothing.
+        let asks = !inspection && turn_places::comes_to(world, &operation);
+        let needs_review = asks.then(|| turn_places::IN_STOCK.to_owned()).into_iter().collect();
+        let cmd = CreateOperation { name: name.to_string(), meta: OperationMeta { order: Some(order), needs_review, ..Default::default() }, reordered, operation };
         if inspection {
             crate::operation::prepare_inspection(world, &cmd.operation).map_err(CommandError::Invalid)?;
         }
@@ -280,7 +282,7 @@ impl PasteOperation {
         world: &World,
         name: &str,
         mut operation: Operation,
-        needs_review: Vec<String>,
+        mut needs_review: Vec<String>,
     ) -> Result<Self, CommandError> {
         if let Some(why) = camcraft_tools::tool_name::refusal_of(camcraft_tools::tool_name::Named::Operation, name) { return Err(CommandError::Invalid(why)); }
         if name.trim().is_empty() || !crate::row_names::is_free(world, name) {
@@ -317,6 +319,9 @@ impl PasteOperation {
         wire_gate(world, context, &operation.tool, &operation.params)?;
         area_gate(world, context, &operation.src, &operation.params)?;
         operation.stamp = None;
+        if turn_places::comes_to(world, &operation) {
+            turn_places::ask(&mut needs_review); // #10182
+        }
 
         let (reordered, order) = append_position(world, context)?;
         Ok(Self {

@@ -263,7 +263,9 @@ fn a_tag_asks_where_the_places_can_belong_to_the_body_and_only_there() {
 /// The stock of Setup1 is made from the jaw, which has a tag. Setup2 has a box
 /// with the jaw in it and the part away from it. No body turned in Setup1. Where
 /// Setup2 is turned, the part turns there, so the places go along and ask. Where
-/// it is not, the places stay, and they ask when Setup2 takes the turned block.
+/// it is not, the places stay, and they ask when Setup2 takes the turned block. The jaw is of
+/// Setup1 and it is in the own box of Setup2 too: so the command asks there (#10182), and
+/// `Places` alone, which reads only where the places go, does not.
 #[test]
 fn a_new_setup_with_a_second_body_asks() {
     let rows = [(false, true, false), (true, true, false), (true, false, false), (true, false, true)];
@@ -297,7 +299,7 @@ fn a_new_setup_with_a_second_body_asks() {
             (ends(&op), said)
         };
         let row = format!("turned: Setup1={first} Setup2={second}, own={own}, {way}: {before:?} to {got:?}, {said:?}");
-        assert_eq!(said, if own { vec![] } else { vec![LOOSE] }, "{row}");
+        assert_eq!(said, if own && way == "paste" { vec![] } else { vec![LOOSE] }, "{row}");
         assert_eq!(near(got, before), !second, "{row}");
     }
 }

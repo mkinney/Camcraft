@@ -45,7 +45,7 @@ pub const LOOSE: &str = "the part of this operation was moved, or it is a differ
 
 /// It stands beside `REPICK`: a new list of holes answers that note, and says
 /// nothing of the other places.
-pub(super) fn ask(notes: &mut Vec<String>) {
+pub(in crate::commands) fn ask(notes: &mut Vec<String>) {
     if !notes.iter().any(|n| n == LOOSE) {
         notes.insert(0, LOOSE.to_owned());
     }

@@ -132,7 +132,9 @@ fn questions(old: &str, new: &str, loose: bool) -> Vec<&'static str> {
 }
 
 /// Each pair of an old and a new part, each body that moves in between, each
-/// way. The place is right on the new part, or it stays and the user is asked.
+/// way. The place is right on the new part, or it stays and the user is asked. The box with
+/// several bodies has the jaw and the clamp of Setup1 in it, and no check of Setup2 reads them:
+/// so the command asks there each time (#10182). `Places` alone reads only where the places go.
 #[test]
 fn a_place_goes_from_part_to_part_or_stays_and_asks() {
     let (mut bad, mut rows) = (Vec::new(), 0);
@@ -142,7 +144,7 @@ fn a_place_goes_from_part_to_part_or_stays_and_asks() {
             let mut check = |way: &str, got: f64, asked: &[String], from: f64, moved: bool| {
                 let to = if known(new) { x_of_body(&world, new) } else { x_of_body(&world, "part") };
                 let place = if known(old) && !TAGGED.contains(&new) { X + to - from } else { X };
-                let question = moved || is_open(old, new);
+                let question = moved || is_open(old, new) || (way == "setup" && new == SEVERAL);
                 rows += 1;
                 if (got - place).abs() > 1e-9 || asked != questions(old, new, question) {
                     bad.push(format!("{old} to {new}, {mover:?} moved, tilted={tilted}, {way}: X{got} for X{place}, {asked:?}, question={question}"));

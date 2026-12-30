@@ -5,7 +5,8 @@
 //! asks each operation that cuts this stock, also when its places are on the part. The stock is
 //! read as the step leaves it, as the fixture is there (#10111). `SetStock` puts a new solid
 //! there, and a pick of the stock source, a link or the delete of a setup gives the operation
-//! the block of another setup: the same question (#10166).
+//! the block of another setup: the same question (#10166). The operation itself can come to
+//! a setup by a move, by a paste, or as a new one (#10182).
 //! Provenance: our own fixture and setup frame laws.
 
 use flecs_ecs::prelude::World;
@@ -22,6 +23,9 @@ use crate::schema::{Location, Operation};
 use crate::setup_align::{compose, inverse, stored};
 use crate::stock::StockShape;
 use crate::{model, setup};
+
+/// The note of a new operation. Its part did not move, so [`super::LOOSE`] would say a wrong thing.
+pub const IN_STOCK: &str = "a fixture of another setup is in the stock that this operation cuts: check that the tool stays clear of it, then confirm the review";
 
 /// A stock that a step changes: its name, and its solid after the step, as the setup that has
 /// the stock holds it.
@@ -87,6 +91,15 @@ pub(super) fn turns_round(world: &World, op: &Operation, name: &str, next: &Next
         return false;
     }
     takes_round(world, op, (&target, &to), next)
+}
+
+/// Whether the operation, which comes to its setup now, has a fixture of another setup in the
+/// block that it cuts there. The world can have the operation in another setup still, or not at
+/// all.
+pub(in crate::commands) fn comes_to(world: &World, op: &Operation) -> bool {
+    let (declared, next) = (op.setup.as_deref(), Next::default());
+    let there = origin_in(world, declared, &next).zip(setup::effective(world, declared));
+    there.is_some_and(|((to, _), target)| takes_round(world, op, (&target, &to), &next))
 }
 
 /// Whether a fixture of another setup is in the block of the setup `to`, as the setup `target` of

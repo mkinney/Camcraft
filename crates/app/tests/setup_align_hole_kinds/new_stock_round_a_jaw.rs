@@ -16,7 +16,7 @@ use camcraft_app::commands::{ActivateSetup, CreateSetup, DeleteEntity, DeleteSet
 use camcraft_app::setup_stock::{StockSource, uses_carried_stock};
 use camcraft_app::{setup, stock_proposal};
 
-fn activate(world: &World, h: &mut History, name: &str) {
+pub(super) fn activate(world: &World, h: &mut History, name: &str) {
     if setup::active(world).as_deref() != Some(name) {
         h.execute(world, ActivateSetup::new(world, Some(name)).expect("activate"));
     }

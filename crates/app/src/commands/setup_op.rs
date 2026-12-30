@@ -77,6 +77,10 @@ impl SetOperationSetup {
             let (siblings, order) = crate::commands::operation::append_position(world, target)?;
             pinned = siblings.into_iter().filter(|(key, _, _)| key != op_name).collect();
             next_meta.order = Some(order);
+            // #10182: a jaw that no check of that setup reads can stand in the stock there.
+            if crate::commands::turn_places::comes_to(world, &next) {
+                crate::commands::turn_places::ask(&mut next_meta.needs_review);
+            }
         }
         Ok(SetOperationSetup {
             name: op_name.to_string(),
