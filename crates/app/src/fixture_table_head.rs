@@ -220,13 +220,13 @@ const DISPLAY_STEP: f64 = 0.01;
 /// posted one. A stated `rollover` decides, whatever the travel says. When it
 /// is not stated, only a travel shorter than a whole turn keeps the posted
 /// way: the two ways together cover the circle, so the other one leaves it.
-fn way_unknown(table: &AxisLimits) -> bool {
+pub(crate) fn way_unknown(table: &AxisLimits) -> bool {
     table.rollover.unwrap_or_else(|| table.travel.is_none_or(|(lo, hi)| hi - lo >= 360.0 - DISPLAY_STEP - 1e-9))
 }
 
 /// The other way round of `table` by name, and the keys that say it is not taken. With
 /// `rollover: false` alone, a table with no travel turns without end: its posted angles change.
-fn other_way(table: &AxisLimits) -> String {
+pub(crate) fn other_way(table: &AxisLimits) -> String {
     let keys = if table.travel.is_some() { "rollover false" } else { "rollover false and the travel" };
     format!("the other way round of table {0}, not the posted one (if the control always turns {0} the posted way, state {keys} for {0} in the machine file)", table.name)
 }
