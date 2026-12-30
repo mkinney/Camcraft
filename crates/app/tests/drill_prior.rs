@@ -143,6 +143,9 @@ mod round_cutter_9289;
 // #9335: the same beside a round that lies on its side.
 #[path = "drill_prior/lying_round_cutter_9335.rs"]
 mod lying_round_cutter_9335;
+// #9921: the shank and the neck on a feed in a round that lies on its side.
+#[path = "drill_prior/lying_round_feed_9921.rs"]
+mod lying_round_feed_9921;
 // #9400: the first traverse over a round.
 #[path = "drill_prior/first_traverse_round_9400.rs"]
 mod first_traverse_round_9400;

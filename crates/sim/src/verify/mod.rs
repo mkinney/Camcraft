@@ -287,6 +287,8 @@ pub use round_stock::RoundStock;
 // #9335: the true round of a bar that lies on its side.
 mod round_bar;
 pub use round_bar::RoundBar;
+// #9921: the same round for the shank and the holder on a feed.
+mod true_top;
 mod reach;
 // #4696: the points law (c) reads along a straight move.
 mod reach_points;
