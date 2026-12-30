@@ -424,7 +424,7 @@ pub use body_bands::{BodyBands, NeckBands, BODY_BANDS_CAP};
 pub use probe::Cutter;
 pub use rotary::{rotary_hits, rotary_hits_in, RotaryAxis, RotaryLaw};
 pub use rotary_turn::{rapid_turn_hit, turns_off_the_letters, RapidTurn};
-pub use table_turn::{HeadTilt, MachinePath, TablePose, machine_path};
+pub use table_turn::{HeadTilt, MachinePath, TablePose, machine_path, other_ways};
 pub use turning_chain::{ChainLink, ChainSpan, TurningChain};
 pub use chain_steel::{chain_work_hits, WorkHit, STEP_MM};
 pub use hole_wall::{HoleAxis, WALL_SAG, hole_is_round};
