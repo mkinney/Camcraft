@@ -306,7 +306,7 @@ pub(crate) use dxf_outline::unsure_role;
 mod plasma_sketch;
 pub(crate) mod area_sketch;
 mod finish_clip;
-pub(crate) mod copy_parts;
+pub(crate) mod copy_parts; pub(crate) mod part_pole_b; // #9846: the part laws on a swing at the posted joints
 pub(crate) mod finish_scope;
 mod finish_picks;
 mod finish_entry;
