@@ -19,3 +19,13 @@
 **Not seen.** Metal in the rapid that is thinner than a slice of the tip, or than half a step of a turn (0.25 mm at the far end of the flutes); the outer cell of what the program ahead left; a sliver between the lines of the lattice.
 
 **Cost to change later.** Low: one module, one call in `crates/app/src/operation/rapid_stack.rs`, one stamp.
+
+## #10017 - The span of a band on a line, and the pins of its proof
+
+**Decided.** `cylinder_t_range` (`crates/sim/src/verify/rapid_stack_lean_sweep.rs`) cuts the half plane of each end cap to the strip of the line before it takes the hull with the cap. Three tests pin the margins that the proof of `Upright::sure` stands on: the half cell round an upright cut, the growth of the bands in a turn, and the exact sweep of a held rapid.
+
+**Why.** The hull with a part past the strip holds places where no tool is on the line. The search then stopped short of the span, and a holder could go through metal at the end of its travel with no finding. The three margins were correct, but no test went red without them.
+
+**Dropped.** A finer search over the hull that is too large. It costs more for each line and proves nothing.
+
+**Cost to change later.** Low: one line of code.
