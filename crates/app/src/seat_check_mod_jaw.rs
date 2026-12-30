@@ -131,7 +131,7 @@ fn way_out(steel: &[Solid], jaw: &[Solid], up: Point3) -> f64 {
 
 /// The steel of jaw `j` at `at`: its body, its insert, and what goes through the
 /// two. Without the last one, steel on the seam is in each of them by a half.
-fn steel_of(j: &JawParams, at: &Location) -> [Solid; 3] {
+pub(super) fn steel_of(j: &JawParams, at: &Location) -> [Solid; 3] {
     let (x, face) = (j.centre_x(), j.face_y());
     let front = face - j.jaw_thickness;
     let rear = front - j.body_length;
@@ -165,6 +165,13 @@ fn boxes_of(a: &Accessory, at: &Location) -> Option<Vec<Solid>> {
         }
         _ => return None,
     })
+}
+
+/// How deep `steel` stands in the jaw `j` at `at`, mm, as [`way_out`] has it; `None` for a touch.
+pub(super) fn deep_in(steel: &[Solid], j: &JawParams, at: &Location) -> Option<f64> {
+    let jaw = steel_of(j, at);
+    let up = quat_rotate_point(at.rot, Point3::new(0.0, 0.0, 1.0));
+    steel.iter().any(|s| jaw.iter().any(|j| s.depth_in(j) > TOL)).then(|| way_out(steel, &jaw, up))
 }
 
 /// Can the real shapes of `a` and `b` meet, by the boxes round them? Two that
@@ -202,11 +209,8 @@ pub(super) fn judge(tagged: &[Steel], setup: &str, from: &str) -> Vec<Finding> {
                 }
                 continue;
             }
-            let jaw = steel_of(jaw, &o.at);
-            if !steel.iter().any(|s| jaw.iter().any(|j| s.depth_in(j) > TOL)) {
-                continue;
-            }
-            held.push((&o.name, way_out(&steel, &jaw, quat_rotate_point(o.at.rot, Point3::new(0.0, 0.0, 1.0)))));
+            let Some(deep) = deep_in(&steel, jaw, &o.at) else { continue };
+            held.push((&o.name, deep));
         }
         let advice = if held.len() > 1 {
             format!(". {they_are} in {} jaws at one time: move {them} clear of each jaw, or use steel that fits between the jaws", held.len())
