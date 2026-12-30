@@ -5,6 +5,7 @@
 //! capped cylinder at sampled places of the real motion; no vendor material.
 
 use super::super::rapid_stack_lean_sweep::READS;
+use super::super::probe::Cutter;
 use super::super::tilt_band::line_span;
 use super::*;
 use crate::cl::{ArcMove, ArcPlane, Move, angles_to_axis};
@@ -227,4 +228,33 @@ fn a_diagonal_cut_is_in_the_cells_along_it_alone() {
             }
         }
     }
+}
+
+/// #10002: the other way round. An `outer` cut clears the whole real tool at each place of a
+/// turn and of an arc, also between two poses that the cut is read at.
+#[test]
+fn an_outer_cut_clears_the_whole_real_tool() {
+    let lean = |t: f64| b(40.0 + 10.0 * t);
+    let outer_of = |moves: Vec<Move>, tol: f64| {
+        let path = Toolpath::new(moves);
+        let shape = CutShape { r: TOOL.radius, s0: 0.0, s1: TOOL.flute_len, ball: None, outer: true };
+        LeaningCuts::of(&path, &midpose::poses(&path), &[shape], tol, -1e-3)
+    };
+    let missed = |cuts: &LeaningCuts, place: &dyn Fn(f64) -> ((f64, f64, f64), [f64; 3])| {
+        let rim = |k: usize| {
+            let (tip, a) = place((k % 977) as f64 / 976.0);
+            let (sin, cos) = (std::f64::consts::TAU * (k % 24) as f64 / 24.0).sin_cos();
+            let (s, r) = (TOOL.flute_len * (k % 7) as f64 / 6.0, TOOL.radius);
+            (tip.0 + s * a[0] + r * cos * a[2], tip.1 + r * sin, tip.2 + s * a[2] - r * cos * a[0])
+        };
+        (0..12_000).filter(|&k| !clears(cuts, rim(k))).count()
+    };
+    let start = feed((0.0, -1.0, 10.0), (0.0, -1.0, 10.0), b(40.0));
+    let cuts = outer_of(vec![start, feed((0.0, -1.0, 10.0), (0.0, 1.0, 10.0), b(50.0))], 0.01);
+    assert_eq!(missed(&cuts, &|t| ((0.0, -1.0 + 2.0 * t, 10.0), lean(t))), 0, "a straight feed that turns");
+    let around = |t: f64| (std::f64::consts::FRAC_PI_2 * t).sin_cos();
+    assert_eq!(missed(&outer_of(vec![quarter(20.0, 45.0)], 0.1), &|t| ((20.0 * around(t).1, 20.0 * around(t).0, 10.0), b(45.0))), 0, "an arc");
+    let start = feed((5.0, 0.0, 10.0), (5.0, 0.0, 10.0), b(40.0));
+    let cuts = outer_of(vec![start, Move { axis: Some(b(50.0)), ..quarter(5.0, 50.0) }], 0.1);
+    assert_eq!(missed(&cuts, &|t| ((5.0 * around(t).1, 5.0 * around(t).0, 10.0), lean(t))), 0, "an arc that turns");
 }

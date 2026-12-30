@@ -7,6 +7,7 @@ use super::Placed;
 
 use crate::geo2d::Point2;
 use crate::geometry::Triangle;
+use crate::stock_sim::Columns;
 
 /// The most lattice points one rapid is read at; past it the rapid is named.
 const MAX_POINTS: f64 = 4_000_000.0;
@@ -69,11 +70,14 @@ pub(super) struct Tops<'s> {
     /// The raw solid's, without a program ahead.
     raw: Option<Vec<f64>>,
     cap: f64,
+    /// Read what surely stands (#10002): the grid of the program ahead bounds its cells from
+    /// above, so a line where two cuts meet stands there one cell wide.
+    least: bool,
 }
 
 impl<'s> Tops<'s> {
-    pub(super) fn new(stock: &'s StandingStock<'s>, l: &'s Lattice, cap: f64) -> Self {
-        Self { stock, l, raw: stock.solid.map(|s| cell_tops(s, l)), cap }
+    pub(super) fn new(stock: &'s StandingStock<'s>, l: &'s Lattice, cap: f64, least: bool) -> Self {
+        Self { stock, l, raw: stock.solid.map(|s| cell_tops(s, l)), cap, least }
     }
 
     /// Over cell `(ix, iy)`: `-inf` beside the lattice, and no number is not read.
@@ -83,6 +87,7 @@ impl<'s> Tops<'s> {
             return f64::NEG_INFINITY;
         }
         match (self.stock.prior, &self.raw) {
+            (Some(p), _) if self.least => least_round(p, l.ix + ix, l.iy + iy),
             (Some(p), _) => p.top_at(l.ix + ix, l.iy + iy),
             (None, Some(tops)) => tops.get(iy * l.nx + ix).copied().unwrap_or(f64::NAN),
             (None, None) => self.cap,
@@ -95,6 +100,16 @@ impl<'s> Tops<'s> {
         let of = |dx: usize, dy: usize| ix.checked_sub(dx).zip(iy.checked_sub(dy)).map_or(f64::NEG_INFINITY, |(x, y)| self.cell(x, y));
         [of(0, 0), of(1, 0), of(0, 1), of(1, 1)].into_iter().map(|z| if z.is_nan() { f64::INFINITY } else { z }).fold(f64::NEG_INFINITY, f64::max)
     }
+}
+
+/// The lowest top of the cell `(ix, iy)` of `p` and the eight round it; past the grid is air.
+fn least_round(p: &Columns<'_>, ix: usize, iy: usize) -> f64 {
+    let near = |v: usize| [v.checked_sub(1), Some(v), v.checked_add(1)];
+    let top = |x: Option<usize>, y: Option<usize>| match (x, y) {
+        (Some(x), Some(y)) if x < p.nx() && y < p.ny() => p.top_at(x, y),
+        _ => f64::NEG_INFINITY,
+    };
+    near(ix).into_iter().flat_map(|x| near(iy).map(|y| top(x, y))).fold(p.top_at(ix, iy), f64::min)
 }
 
 /// The points of a lattice, `shift` cells in from its corner: the corners of

@@ -37,7 +37,7 @@
 //! #9769), and never more than that. A thin wall that they left can pass between the
 //! points too. So they take a finding away only where the half cell round each
 //! point is cut as well; else a rapid that the upright disc of each cut names stays
-//! named ([`sure`]). The flutes are not read: they are the cutter, law (d)'s. Raw stock under
+//! named ([`sure`]). The flutes are the cutter, law (d)'s: [`cutter`] reads them after a leaning cut. Raw stock under
 //! an overhang of the part is read as air also where nothing cut it: a column
 //! can not tell the two apart. Law (d) has the same limit.
 
@@ -62,6 +62,9 @@ mod lattice;
 use lattice::{cell_of, Lattice, Points, Tops};
 #[path = "rapid_stack_lean_sure.rs"]
 mod sure;
+#[path = "rapid_stack_lean_cutter.rs"]
+mod cutter;
+pub use cutter::{leaning_cut_rapid_hits, leaning_cut_rapid_suspects};
 
 /// The most travel at the stack's far end between two poses, mm:
 /// [`midpose`]'s own interval. A wider one is a walk at its count cap.
@@ -311,6 +314,11 @@ pub fn leaning_stack_hits(
 
 /// Whether one of the `placed` bands meets stock that stands before move `at`.
 fn meets(rest: &Rest, lean_cuts: &LeaningCuts, stock: &StandingStock<'_>, at: usize, placed: &[Placed]) -> bool {
+    meets_as(rest, lean_cuts, stock, at, placed, false)
+}
+
+/// [`meets`]; `least`: only stock that surely stands on the grid of the program ahead.
+fn meets_as(rest: &Rest, lean_cuts: &LeaningCuts, stock: &StandingStock<'_>, at: usize, placed: &[Placed], least: bool) -> bool {
     let cx = rest.cx();
     let narrowest = placed.iter().map(|p| p.band.1).fold(f64::INFINITY, f64::min);
     let l = match Lattice::under(placed.iter(), stock, cell_of(stock, narrowest)) {
@@ -323,7 +331,7 @@ fn meets(rest: &Rest, lean_cuts: &LeaningCuts, stock: &StandingStock<'_>, at: us
         corners.lay(p, cx.model.is_some());
         centres.lay(p, cx.model.is_some());
     }
-    let tops = Tops::new(stock, &l, cx.stock_top_z);
+    let tops = Tops::new(stock, &l, cx.stock_top_z, least);
     let excess = cx.model_excess.max(0.0);
     // An outline from slices can end inside the metal: the facets are read there, as law (d) does (#9360).
     let sliced = stock.facets.filter(|_| stock.prior.is_none()).and_then(|f| SlicedStock::of(&VerifyContext { stock_facets: Some(f), ..cx.clone() }));

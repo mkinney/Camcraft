@@ -2,7 +2,7 @@
 //! The ball leans 45 degrees to +Y on two edges and 45 degrees to -Y on the other two,
 //! 4 mm under the stock top. With a low Retract the links go back over the strip that the
 //! cuts before them left: the last one leans to -Y where only a cut that leaned to +Y was.
-//! The metal on its -Y side stands there. Verify must name both links, and the post must
+//! The metal on its -Y side stands there. Verify must name both links and the turn between them, and the post must
 //! refuse. With Retract over the stock the same job posts.
 //!
 //! Provenance: our own synthetic fixture (two plates of 0.4 mm that stand past a
@@ -130,7 +130,10 @@ fn a_leaning_link_through_the_metal_beside_a_leaning_cut_holds_the_post() {
     assert!(lean > 0.7 && back < -0.7, "the first link leans to +Y and the last one to -Y: {links:?}");
     let (a, b) = (metal(&moves, first), metal(&moves, last));
     assert!(a > 0.8 && b > 2.8, "the links go through metal: {a:.3} mm and {b:.3} mm");
-    assert_eq!(named, vec![first, last], "verify names both links");
+    // The rapid after the first link turns the ball from +Y to -Y in place, 2 mm over the cut.
+    let turn = first + 1;
+    assert!(moves[turn].kind == MoveKind::Rapid && moves[turn].axis.is_some_and(|a| a[1] < -0.7) && moves[turn].to.z < STOCK_TOP);
+    assert_eq!(named, vec![first, turn, last], "verify names both links and the turn between them");
     assert!(posted.is_err(), "the post refuses");
 }
 

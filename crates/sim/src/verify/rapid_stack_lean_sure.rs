@@ -115,7 +115,7 @@ impl<'c, 'a> Upright<'c, 'a> {
         };
         let cx = self.cx;
         let cuts = self.less.get_or_init(|| LeaningCuts::new(self.path, self.poses, cx, half));
-        let (tops, excess) = (Tops::new(stock, &l, cx.stock_top_z), cx.model_excess.max(0.0));
+        let (tops, excess) = (Tops::new(stock, &l, cx.stock_top_z, false), cx.model_excess.max(0.0));
         let clear = |shift: f64, ix: usize, iy: usize, top: f64| {
             if top == f64::NEG_INFINITY {
                 return true; // no stock in its cells

@@ -319,6 +319,8 @@ pub(super) fn judge(
     let mut suspects = verify::rapid_stack_suspects(path, cx, solid);
     // #9056: the leaning rapids, on the same reading of the stock at the first place.
     let leaning = verify::leaning_stack_suspects(path, cx);
+    // #10002: the cutter on each rapid after a leaning cut.
+    let after_lean = verify::leaning_cut_rapid_suspects(path, cx);
     let TrueStock { carried, boxed, places, too_many, .. } = raw.carried;
     if places.is_empty() && !too_many {
         if let Some(carried) = carried {
@@ -359,7 +361,7 @@ pub(super) fn judge(
             suspects = unproved(&suspects);
         }
     }
-    if suspects.is_empty() && leaning.is_empty() {
+    if suspects.is_empty() && leaning.is_empty() && after_lean.is_empty() {
         return;
     }
     // The setup's own grid starts at the top of the carried stock. A block that
@@ -378,4 +380,5 @@ pub(super) fn judge(
     let standing = StandingStock { solid, outline: outline.as_ref(), facets: stock, prior: columns.as_ref() };
     verify::rapid_stack_hits(path, cx, bodies, &suspects, &standing, warns);
     verify::leaning_stack_hits(path, cx, bodies, &leaning, &standing, warns);
+    verify::leaning_cut_rapid_hits(path, cx, bodies, &after_lean, &standing, warns);
 }

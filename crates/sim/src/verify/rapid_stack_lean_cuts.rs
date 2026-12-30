@@ -19,7 +19,6 @@
 //! separation; no vendor material consulted.
 
 use super::midpose::{self, Pose};
-use super::probe::Cutter;
 use super::rapid_stack_lean_sweep::{Reading, swept_ball_span, swept_cyl_span};
 use super::rapid_stack_lean_turn::{two_ways, unit};
 use super::types::{Mode, VerifyContext};
@@ -28,6 +27,10 @@ use super::upright::is_upright;
 use crate::cl::{MAX_ARC_CHORDS, Move, MoveKind, Toolpath, normalize_axis};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
+
+#[path = "rapid_stack_lean_shape.rs"]
+mod shape;
+pub(super) use shape::CutShape;
 
 const MAX_GRID_CELLS: usize = 250_000;
 /// The least height that the cuts must clear at a band, mm.
@@ -61,54 +64,6 @@ pub(super) fn upright_only_path(path: &Toolpath, poses: &[(Pose, Pose)], mode: M
         }
     }
     Some(copy)
-}
-
-#[derive(Clone, Copy)]
-struct CutShape {
-    r: f64,
-    s0: f64,
-    s1: f64,
-    /// The place of the ball's centre up the axis, and its radius.
-    ball: Option<(f64, f64)>,
-}
-
-impl CutShape {
-    /// `None` for a tool whose cutting shape is not known. The square cylinder that
-    /// [`Cutter::judged`] puts in the place of a cutter it can not read is larger
-    /// than the real one: safe where steel must not hit, wrong where it clears. A
-    /// drawn outline is an outer bound too.
-    fn from_context(cx: &VerifyContext<'_>) -> Option<Self> {
-        if cx.mode == Mode::Undercut {
-            return None;
-        }
-        let real = cx.cutter?;
-        let c = Cutter::judged(cx.tool, Some(real));
-        let cutting = |c: Cutter| Cutter { body: None, neck: None, ..c };
-        if cutting(c) != cutting(real) || c.outline.is_some() || c.undercut.is_some() || !c.radius.is_finite() || c.radius <= 0.0 || !c.flute_len.is_finite() || c.flute_len <= 0.0 {
-            return None;
-        }
-        let r = c.radius;
-        let is_ball = c.pilot.is_none()
-            && c.tip_angle == 0.0
-            && (c.corner_r - r).abs() <= 1e-6
-            && c.flute_len >= 2.0 * r;
-        let tip_h = if is_ball { r } else { c.tip_height() };
-        if !tip_h.is_finite() || tip_h < 0.0 {
-            return None;
-        }
-        let s1 = c.flute_len;
-        if s1 <= tip_h && !is_ball {
-            return None;
-        }
-        Some(Self { r, s0: tip_h, s1, ball: is_ball.then_some((r, r)) })
-    }
-
-    /// This cutter without all that is `round` mm or less from its skin. Under the
-    /// flutes of a ball there is no skin, so their low end stays.
-    fn less(self, round: f64) -> Self {
-        let s0 = if self.ball.is_some() { self.s0 } else { self.s0 + round };
-        Self { r: self.r - round, s0, s1: self.s1 - round, ball: self.ball.map(|(up, r)| (up, r - round)) }
-    }
 }
 
 struct Piece {
@@ -233,16 +188,17 @@ fn pieces_of(at: usize, m: &Move, (p0, p1): (Pose, Pose), whole: CutShape, round
     };
     let ivs = midpose::even_intervals(m, a0, a1, whole.s1, tol);
     let last = ivs.len().saturating_sub(1);
+    let side = if whole.outer { -1.0 } else { 1.0 };
     for (k, iv) in ivs.iter().enumerate() {
         if !held && k < last {
-            out.extend(Piece::new(at, iv.p1, iv.p1, iv.a1, shape, off, off));
+            out.extend(Piece::new(at, iv.p1, iv.p1, iv.a1, shape, side * off, side * off));
         }
         // `swing` bounds each pose of the interval, not its ends alone. A place `s` up
         // the axis goes sideways by `s` swing or less, and along the axis by a radius
         // times swing and a term of the second order. No number gives no piece.
         let shrink_r = off + whole.s1 * iv.swing;
         let shrink_s = off + (whole.r + whole.s0 * iv.swing) * iv.swing;
-        out.extend(Piece::new(at, iv.p0, iv.p1, iv.am, shape, shrink_r, shrink_s));
+        out.extend(Piece::new(at, iv.p0, iv.p1, iv.am, shape, side * shrink_r, side * shrink_s));
     }
 }
 
@@ -274,13 +230,15 @@ impl LeaningCuts {
     /// The leaning cuts of `path`. Each clears a place only together with the `round` mm
     /// about it: 0 is the cut itself.
     pub(super) fn new(path: &Toolpath, poses: &[(Pose, Pose)], cx: &VerifyContext<'_>, round: f64) -> Self {
-        let Some(shape) = CutShape::from_context(cx) else {
-            return Self::empty();
-        };
+        CutShape::from_context(cx).map_or_else(Self::empty, |shape| Self::of(path, poses, &[shape], cx.gouge_tol, round))
+    }
+
+    /// The leaning cuts of `path` with a cutter that is all of `shapes` together.
+    pub(super) fn of(path: &Toolpath, poses: &[(Pose, Pose)], shapes: &[CutShape], gouge_tol: f64, round: f64) -> Self {
         let mut pieces = Vec::new();
         for (at, (m, &(p0, p1))) in path.moves.iter().zip(poses).enumerate() {
             if m.kind != MoveKind::Rapid && !(pose_is_upright(p0) && pose_is_upright(p1)) && m.is_finite() {
-                pieces_of(at, m, (p0, p1), shape, round, cx.gouge_tol, &mut pieces);
+                shapes.iter().for_each(|&shape| pieces_of(at, m, (p0, p1), shape, round, gouge_tol, &mut pieces));
             }
         }
         if pieces.is_empty() {
@@ -294,7 +252,7 @@ impl LeaningCuts {
             max_y = max_y.max(p.max_y);
         }
         let (span_x, span_y) = ((max_x - min_x).max(1.0), (max_y - min_y).max(1.0));
-        let mut cell = (shape.r * 2.0).max(2.0);
+        let mut cell = shapes.iter().map(|s| s.r * 2.0).fold(2.0, f64::max);
         while ((span_x / cell).ceil() as usize).saturating_mul((span_y / cell).ceil() as usize) > MAX_GRID_CELLS {
             cell *= 2.0;
         }
