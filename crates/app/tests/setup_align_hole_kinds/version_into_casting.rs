@@ -244,7 +244,7 @@ fn deep_box(world: &World, h: &mut History, depth: f64, shift: f64) {
 
 /// The rig of `mod_vise_edit.rs`, moved by `shift` along Y. Then the box gets deeper.
 /// The result is the adjustable jaw, which is not fitted again yet.
-fn pair_at_a_deeper_box(world: &World, h: &mut History, (from, to): (f64, f64), shift: f64) -> String {
+pub(super) fn pair_at_a_deeper_box(world: &World, h: &mut History, (from, to): (f64, f64), shift: f64) -> String {
     deep_box(world, h, from, shift);
     let row = camcraft_app::modvise::preset("1 in grid 3/8-16").expect("preset");
     let (fixed, adjustable) = (row.fixed(), row.adjustable());
