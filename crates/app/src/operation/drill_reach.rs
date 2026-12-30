@@ -253,26 +253,18 @@ pub(super) fn axial_reach(
         // over the disc, before the prior, stands at or under R. Or the
         // mesh roof: nothing of part or stock stands over R, the rim
         // included. Or the exact round stock's own proofs (`r_plane`):
-        // the disc stands wholly outside the cylinder, or its disc-local
-        // padded read stands at or under R (the grid over the padded
-        // disc over-estimates the material under it; no insideness
-        // test), or the grid's peak stands at or under R.
+        // the disc of a cycle that is in no folder stands wholly outside
+        // the cylinder, or its disc-local padded read stands at or under
+        // R (the grid over the padded disc over-estimates the material
+        // under it; no insideness test), or the grid's peak stands at or
+        // under R.
         let raw_top = top_over(part, stock, xy.x, xy.y, body, None);
         let on_raw = raw_top.is_some_and(|t| c.r_z >= t - TOL);
         let over_all = r_plane::nothing_stands_over(part, stock, c.r_z);
         let on_grid = round.is_some_and(|cyl| {
-            prior.is_some() && r_plane::disc_clears_round(cyl, prior.map(|p| p.dex), q, body, c.r_z, pb)
+            prior.is_some() && r_plane::disc_clears_round(cyl, drills.folded(), prior.map(|p| p.dex), q, body, c.r_z, pb)
         });
         let crosses = !(on_raw || over_all || on_grid);
-        if std::env::var_os("RIM_DIAG").is_some() {
-            eprintln!(
-                "[RIM_DIAG] axial_reach q=({:.3},{:.3}) body={body} r_z={} prior={} pb={pb:?} on_raw={on_raw} over_all={over_all} on_grid={on_grid} crosses={crosses}",
-                q.x,
-                q.y,
-                c.r_z,
-                prior.is_some()
-            );
-        }
         let pr = r_plane_open(drills, round.is_some(), prior.is_some_and(|p| p.revolved), q, c.r_z, body, pb, crosses)?;
         r_tops.push(r_plane_clear(part, stock, c, body, pr)?);
         let entry = top::cut_by(Some(c.entry_z), pb).unwrap_or(c.entry_z);

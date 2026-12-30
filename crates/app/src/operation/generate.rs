@@ -90,7 +90,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         prior_staged: _,
         verify_prior, stock_doubt,
         mut drills_ahead,
-        round_stock,
+        mut round_stock,
         turned_ahead, tap_pair, thread_walls, copy_gap: _, alone: _, leave_ahead,
         is_mill,
         machine_kind,
@@ -325,6 +325,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     // #5438: the carried dive cover rides into `W_gen` with the stock.
     if let (Some((yw, _)), Some(cover)) = (&yaw_ctx, &mut stock_cover_carried) {
         *cover = yw.enter_facets(cover);
+    }
+    // #9850: the exact round of the R plane law rides into `W_gen` too.
+    if let Some((yw, _)) = &yaw_ctx {
+        round_stock = round_stock.map(|r| r.moved(|c| yw.enter_xy(c)));
     }
 
     // Source stock, when it is not the source itself: the swarf column

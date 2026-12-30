@@ -383,8 +383,47 @@ enter any grid (`POSED_REFUSAL` at `check_ops` and the simulate paths).
 NaN blocks (the safe side); the #9103 air sentinel reads "no material"
 (NIT 7's convention, reachable now and sound by the max).
 
-**The diagnostics.** Three `RIM_DIAG` env-gated eprintln sites
-(`drill_r_plane.rs` the grid scan, `drill_reach.rs` the crossing state
-with `pb`, `generate.rs` the refusal with the `verify_prior` state) are
-the evidence path for these measurements; off by default, they change
-no reading.
+**The diagnostics.** The `RIM_DIAG` prints that gave these measurements
+are removed from the source. They changed no reading.
+
+## The frame of the round (2026-12-30)
+
+**The failure at head `4adfc2ba01`.** The round of the credit stayed at
+the place where its own setup put it. A WCS yaw turns the mesh, the holes
+and the grid about the work offset, and a carried stock moves with its
+setup. The round did neither. Two results: a drill in open air was
+refused, and a drill on the uncut rim was taken for one in air. The check
+of the finished path (`RapidInStock`) still held the second one.
+
+**The rule.** The round is read in the frame in which the operation is
+generated, or it is not read.
+
+- `RoundCyl::of_setup` moves a carried round as `effective_stock_facets`
+  moves its mesh, and only then asks if it stands upright.
+- `RoundCyl::moved` takes the round into the frame of a WCS yaw, beside the
+  carried dive cover in `generate.rs`.
+- `job.rs` gives no round on a tilted plane, for declared stock past a
+  carried grid, or where the carried stock is judged as its box. The grid's
+  read stands there, as for a box.
+- A lean is read from the XY part of the axis (`LEAN`). The Z part hides
+  it: 0.05 degrees changes Z by 4e-7 and moves the top of 30 mm by 0.026 mm.
+
+**A pattern folder.** Proof (b), the disc outside the round, reads the
+first place only. In a folder it is not used. The grid's read over the disc
+has the highest stock of all places, so a folder that is all in air still
+posts. Dropped: a check of the round at each place. It needs the placement
+of each copy in the law. The cost of the choice: a folder in air whose
+padded disc touches the rim is refused.
+
+**Unknown cells.** A +inf cell blocks the whole-grid proof, as a NaN does.
+A round with a centre that is not finite is no round.
+
+**Known limit, not changed.** Where a disc stands in the gap between a chord
+of the mesh and the true rim, no facet of the stock is over it. A low part
+under R there reads as the raw top (`on_raw`), and this law does not refuse.
+The check of the finished path holds it (`RapidInStock` and `Gouge`).
+
+**Pins.** `rim_hole_frames_9850.rs`: the yaw, the carried setup and the
+folder, each with rows in air and rows on the rim. `drill_r_plane_tests.rs`:
+the lean, the numbers that are not finite, the folder gate. P3c now has its
+hole at place 1, so it is red when the `all_covered` gate is removed.

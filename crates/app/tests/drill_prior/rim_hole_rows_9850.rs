@@ -175,9 +175,8 @@ fn the_pre_read_rows_credit_a_cut_ahead() {
 /// The review's upright rim rows (#9850, P1a P1f P1g P4c2): jobs `main`
 /// posts or generates that the first rework head refused. Each clears the
 /// crossing by an exact proof of the upright round (`r_plane`): the grid's
-/// peak at or under R after the Face (P1a P1g), the disc wholly inside the
-/// cylinder with the grid's read at or under R (P1f), or the disc wholly
-/// outside the cylinder, in air (P4c2).
+/// read over the disc at or under R after the Face (P1a P1f P1g), or the disc
+/// wholly outside the cylinder, in air (P4c2).
 #[test]
 fn the_upright_rim_holes_post_what_main_posts() {
     let o = Point2::new(0.0, 0.0);
@@ -345,13 +344,14 @@ fn the_folder_note_names_the_true_floor_for_every_place() {
         "the note must tell the grid's true floor (Z10.000), not one place's hole floor: {note}"
     );
 
-    // P3c: Face to Z20, a 10 mm hole at X10 to Z10, then a 6 mm cycle at
-    // the centre in a folder of 2 along +X at R Z20: place 1 shows the
+    // P3c: Face to Z20, a 10 mm hole at the centre to Z10, then a 6 mm
+    // cycle there in a folder of 2 along +X at R Z20: place 1 shows the
     // hole at its Z10 floor, place 2 does not - the read stays Z20 and
-    // the note names it, not Z10.
+    // the note names it. Place 1 alone gives no note (its floor is Z10),
+    // so the note is the folder's: a credit of one place loses it.
     let world = program(
         Ahead::Face(20.0),
-        Some((10.0, Point2::new(10.0, 0.0), 10.0)),
+        Some((10.0, Point2::new(0.0, 0.0), 10.0)),
         Second {
             dia: 6.0,
             at: Point2::new(0.0, 0.0),

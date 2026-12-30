@@ -152,6 +152,9 @@ mod rim_hole_program_9850;
 // #9850: the later review rows of the rim hole credit.
 #[path = "drill_prior/rim_hole_rows_9850.rs"]
 mod rim_hole_rows_9850;
+// #9850: the round of the credit in a turned work offset and in a carried setup.
+#[path = "drill_prior/rim_hole_frames_9850.rs"]
+mod rim_hole_frames_9850;
 // #9921: the shank and the neck on a feed in a round that lies on its side.
 #[path = "drill_prior/lying_round_feed_9921.rs"]
 mod lying_round_feed_9921;

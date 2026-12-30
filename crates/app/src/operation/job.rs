@@ -561,15 +561,9 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
         if turned || predrilled || bore { crate::rest::DrillsAhead::of(world, op_name, setup) } else { crate::rest::DrillsAhead::none() };
     // #9337: the credit and the exact proofs are the upright round
     // stock's - a lying bar, a box or a model stock keeps the grid's read.
-    let round_stock = crate::setup_stock::effective_stock_entity(world, setup).and_then(|e| {
-        let t = crate::model::transform_of(world, &e)?;
-        match crate::model::stock_def_of(world, &e) {
-            Some(crate::stock::StockShape::Cylinder { diameter, .. }) => {
-                super::drill_reach::r_plane::RoundCyl::of(diameter, &t)
-            }
-            _ => None,
-        }
-    });
+    // A tilted plane, and a stock that an earlier setup cut or that is judged
+    // as its box, keep it too (#9850 review: the round is not that stock).
+    let round_stock = (upright && uncut).then(|| super::drill_reach::r_plane::RoundCyl::of_setup(world, setup)).flatten();
     let turned_ahead = if turned { crate::rest::turned_ahead(world, op_name, setup) } else { Vec::new() };
     let area = area_ctx(world, op, tool.diameter * 0.5, &material, part_solid);
     // #5185: a picked 2D Pocket passes its open edges.

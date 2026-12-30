@@ -161,6 +161,18 @@ fn program_on(
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
     h.execute(&world, SetStock::new(&world, shape, at).expect("stock"));
+    program_in(world, h, ahead, pilot, second)
+}
+
+/// The same program in a `world` that has its stock, its setups and its work
+/// offset (`rim_hole_frames_9850.rs`).
+pub(super) fn program_in(
+    world: World,
+    mut h: History,
+    ahead: Ahead,
+    pilot: Option<(f64, Point2, f64)>,
+    second: Second,
+) -> Result<World, String> {
     h.execute(
         &world,
         AddTool::new(&world, "Mill", catalog_tool("EM-1000-4FL")).expect("mill"),
