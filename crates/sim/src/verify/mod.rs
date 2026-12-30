@@ -32,7 +32,7 @@
 //!   hole's mouth, not a gouge (M5.2 F2); `Mode::Cone` skips it because
 //!   the generatrix ride puts the axis ON the edge and the virtual tip
 //!   inside the corner the chamfer makes - both are the promise, and
-//!   unlike Engrave the shank law keeps speaking (M2.5 E B).
+//!   unlike a mark the shank law keeps speaking (M2.5 E B).
 //! - [`Warning::ShankHit`] - uncut material inside the shank or holder
 //!   above the current cut. An upright band is its own vertical
 //!   cylinder. A leaning band is the capped cylinder it is (#5645):
@@ -54,8 +54,9 @@
 //!   swept q. A band bottomed at `cut_z + flute_len` (shank) or
 //!   `cut_z + flute_len + shank_len` (holder) with radius above the
 //!   flute's to q, with material still above it, collides. Sampling at
-//!   vertices and edge midpoints is conservative, not exact. Engrave
-//!   never poses and `Mode::Radial` stands down (M5.2 F2): the column
+//!   vertices and edge midpoints is conservative, not exact.
+//!   `Mode::Mark` stands down (#9814: the mark law of the operation
+//!   judges the stack) and `Mode::Radial` stands down (M5.2 F2): the column
 //!   enclosure of a fully horizontal band is a vertical slab over the
 //!   part's own walls - the kernel's door margins are the shank law
 //!   for a live tool. The fixture form of this law (c2) is pose-aware
