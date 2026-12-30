@@ -272,6 +272,18 @@ changes. A round bar that lies and was cut in an earlier setup has the same
 answer, because its round sides are known to about half a millimetre only. What
 is further off is held with its distance. MCP: `seat_fixture`.
 
+A fixture of another setup can come into the stock of this one. When its shape
+is a closed solid, the operations that cut there ask for a review. When its mesh
+is open, CamCraft cannot say what is steel and what is a gap. Then the bounding
+box of each open piece counts: the post is held when the tool goes into it in the
+stock, and a review does not release it. Pieces of the mesh that are closed, such
+as the other jaw of a vise, are read by their faces. An open vise in one piece can
+hold a right job, because its opening is in the box. Close the mesh with **Repair Model**, import a closed
+shape over it, or move the fixture out of the stock. A flat shape, such as one
+facet, does not say how thick the steel is, so it counts at each height above and
+below it, also in its own setup. A fixture that the tool does not reach holds
+nothing.
+
 Soft jaws for op 2 are an accessory in the second setup. See
 [Setups](@/guide/set-up/setups.md).
 
@@ -281,6 +293,8 @@ Soft jaws for op 2 are an accessory in the second setup. See
 |---|---|---|
 | A tool or holder reaches a fixture | the gate's problem line `<operation>: <hit>` naming the move and the struck steel | move the fixture, or change the toolpath or tool |
 | A fixture cannot be judged (an open mesh) | the fixture is judged by its bounding box, which errs toward a hit | repair the mesh, or accept the box |
+| The tool goes into the box of a fixture of another setup, or of a flat one, whose mesh is open | "its shape cannot be read", with the operation, the move and the fixture | **Repair Model**, import a closed shape over it, or move it out of the stock |
+| A fixture with no facets, or with a coordinate that is not a number | the fixture "has no shape that can be read" | import its shape again, or delete it |
 | Placed a fixture inside the part or stock | warning: the part "would sit inside the fixture", or the stock "would sink into the fixture" | re-place it or re-mate |
 | Posted with a fixture drawn in the part or in the uncut stock | fixture "is drawn inside" the part or the stock, with a point | put the fixture where it stands on the machine, or correct its size, the model or the stock |
 | Fixture of a later setup drawn in stock that an earlier setup can have cut | "not checked for steel inside the work", with the fixture and the stock | make sure that the fixture stands where the stock is cut away |

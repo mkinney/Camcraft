@@ -167,16 +167,17 @@ fn around(facets: &[Triangle], p: Point3) -> bool {
     over.sum::<i32>() != 0
 }
 
-/// The number that stands for the group of corner `i`.
-fn root(up: &[usize], mut i: usize) -> usize {
+/// The number that stands for the group of corner `i`. It makes the way shorter.
+fn root(up: &mut [usize], mut i: usize) -> usize {
     while up[i] != i {
+        up[i] = up[up[i]];
         i = up[i];
     }
     i
 }
 
 /// The connected parts of a mesh: facets that share a corner.
-fn shells(facets: &[Triangle]) -> Vec<Vec<Triangle>> {
+pub(crate) fn shells(facets: &[Triangle]) -> Vec<Vec<Triangle>> {
     let mut ids = BTreeMap::<[u64; 3], usize>::new();
     let mut up: Vec<usize> = Vec::new();
     let mut corner = |p: Point3, up: &mut Vec<usize>| {
@@ -188,13 +189,13 @@ fn shells(facets: &[Triangle]) -> Vec<Vec<Triangle>> {
     let of: Vec<[usize; 3]> = facets.iter().map(|t| [corner(t.a, &mut up), corner(t.b, &mut up), corner(t.c, &mut up)]).collect();
     for [a, b, c] in &of {
         for (p, q) in [(a, b), (b, c)] {
-            let (p, q) = (root(&up, *p), root(&up, *q));
+            let (p, q) = (root(&mut up, *p), root(&mut up, *q));
             up[p.max(q)] = p.min(q);
         }
     }
     let mut out = BTreeMap::<usize, Vec<Triangle>>::new();
     for (t, [a, _, _]) in facets.iter().zip(&of) {
-        out.entry(root(&up, *a)).or_default().push(*t);
+        out.entry(root(&mut up, *a)).or_default().push(*t);
     }
     out.into_values().collect()
 }

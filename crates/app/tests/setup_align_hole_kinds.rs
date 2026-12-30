@@ -314,6 +314,8 @@ mod version_into_casting;
 mod import_into_casting;
 #[path = "setup_align_hole_kinds/into_casting_round_part.rs"]
 mod into_casting_round_part;
+#[path = "setup_align_hole_kinds/unread_fixture.rs"]
+mod unread_fixture;
 #[path = "setup_align_hole_kinds/import_over_fixture.rs"]
 mod import_over_fixture;
 #[path = "setup_align_hole_kinds/turn_fixture.rs"]

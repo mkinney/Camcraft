@@ -33,7 +33,7 @@
 //! - **No fixtures, no check.** A setup without tagged workholding costs
 //!   nothing.
 
-use camcraft_sim::fixture_mesh::FixtureMesh;
+use camcraft_sim::fixture_mesh::{FixtureMesh, MeshError};
 use flecs_ecs::prelude::World;
 
 use crate::geometry::{Point3, Triangle, transform_point};
@@ -94,7 +94,7 @@ pub(crate) fn meet(a: &Solid, b: &Solid) -> bool {
 pub(crate) struct Solid<'a> {
     tris: &'a [Triangle],
     bounds: Option<([f64; 3], [f64; 3])>,
-    mesh: std::cell::OnceCell<Option<FixtureMesh>>,
+    mesh: std::cell::OnceCell<Result<FixtureMesh, MeshError>>,
     /// Can the mesh say what is inside it?
     sure: std::cell::OnceCell<bool>,
 }
@@ -106,12 +106,28 @@ impl<'a> Solid<'a> {
 
     /// The closed solid; `None` for a mesh that cannot say, which is logged.
     fn mesh(&self) -> Option<&FixtureMesh> {
+        self.read().as_ref().ok()
+    }
+
+    fn read(&self) -> &Result<FixtureMesh, MeshError> {
         let build = || {
             FixtureMesh::build(self.tris)
                 .inspect_err(|why| tracing::info!("fixture interpenetration not judged: {why}"))
-                .ok()
         };
-        self.mesh.get_or_init(build).as_ref()
+        self.mesh.get_or_init(build)
+    }
+
+    /// Why nobody can say what is inside it (#10199). `None`: it is a closed solid.
+    pub(crate) fn why_unread(&self) -> Option<String> {
+        match self.read() {
+            Err(why) => Some(why.to_string()),
+            Ok(_) => (!self.sure()).then(|| "its surface is drawn on both sides, with nothing inside".to_string()),
+        }
+    }
+
+    /// Does the mesh reader take it for a closed mesh?
+    pub(crate) fn builds(&self) -> bool {
+        self.mesh().is_some()
     }
 
     /// Is this a closed solid with an inside? A surface that is drawn in the

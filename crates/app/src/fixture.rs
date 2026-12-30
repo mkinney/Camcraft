@@ -173,7 +173,7 @@ pub fn named_boxes_for(world: &World, declared: Option<&str>) -> Vec<(String, Fi
 /// side by its chord error when it was imported coarser than the STEP
 /// importer promises (#864). The mesh's vertices lie on the true steel,
 /// so a curved face can stand that far outside the box of its facets.
-fn steel_box(world: &World, e: &Entity) -> Option<FixtureBox> {
+pub(crate) fn steel_box(world: &World, e: &Entity) -> Option<FixtureBox> {
     let b = model::entity_world_aabb(world, e)?;
     // Profile facets are also chords of the intended curved solid. Grow the
     // broad phase, and never let those facets acquit the resulting box hit.

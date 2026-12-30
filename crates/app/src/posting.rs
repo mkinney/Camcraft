@@ -982,6 +982,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     // precedent: what the room is made of is verified now, never baked
     // into a digest).
     gate.add(K::Fixture, fixture_problems(world, &joints));
+    gate.add(K::Fixture, crate::fixture_unread::problems(world, &joints)); // #10199: a fixture that nobody can read
     let in_work = crate::fixture_in_work::judge(world); // #9034: steel drawn inside the part or the whole block
     gate.add(K::FixtureInWork, in_work.problems);
     // #321: a carried setup's fixtures against the body it is entered
@@ -1075,6 +1076,7 @@ pub fn fixture_findings(world: &World) -> Result<FixtureFindings, String> {
     })?;
     // #9993: the turn to the first pose has no move of its own in the path.
     first_turn::add(world, &mut hits, &mut unjudged);
+    unjudged.extend(crate::fixture_unread::problems(world, &|declared| crate::pole_swing::mounted(world, declared))); // #10199
     Ok(FixtureFindings { hits, unjudged })
 }
 
