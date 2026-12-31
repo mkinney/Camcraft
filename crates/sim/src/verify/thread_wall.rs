@@ -41,9 +41,10 @@ const ENTRY_NZ: f64 = 0.2;
 /// span has none).
 const DRAFT: f64 = 0.0175;
 
-/// How near the wall beside an end stands to one line, mm: the rounding of a
-/// mesh file with three decimals.
-const LINE_TOL: f64 = 0.002;
+/// How near the wall beside an end stands to one line, mm: an exact mesh, and a
+/// mesh file with three decimals. A short stretch next to a different draft
+/// needs the first, or that draft turns the line.
+const LINE_TOL: [f64; 2] = [0.0002, 0.002];
 
 fn corners(t: &Triangle) -> [Point3; 3] {
     [t.a, t.b, t.c]
@@ -188,7 +189,40 @@ fn lines(bore: &ThreadBore, end: End, depth: f64, span: &[&Triangle]) -> Vec<Lin
         let slope = 0.5 * (least + most);
         (slope.is_finite() && (covers || slope.abs() <= DRAFT)).then_some(Line { end, at, r, slope })
     };
-    [stretch(LINE_TOL, false), stretch(CHORD_CREDIT, true)].into_iter().flatten().collect()
+    [stretch(LINE_TOL[0], false), stretch(LINE_TOL[1], false), stretch(CHORD_CREDIT, true)].into_iter().flatten().collect()
+}
+
+/// The facets of `span` that can carry the grant past an end: the pieces of
+/// joined wall that cover half of the span or more. A second body that only
+/// stands a little in the span (a plate under the ear, with the exit declared
+/// too low) is no such piece. Without a bottom the wall itself says how long the
+/// span is.
+fn main_wall(facets: &[Triangle], links: &[Vec<usize>], span: &[usize], top: End, depth: f64) -> HashSet<usize> {
+    let inside = |i: usize| {
+        let (lo, hi) = heights(&facets[i]);
+        ((-top.past(hi)).max(0.0), (-top.past(lo)).min(depth))
+    };
+    let join = |a: (f64, f64), b: (f64, f64)| (a.0.min(b.0), a.1.max(b.1));
+    let none = (f64::INFINITY, f64::NEG_INFINITY);
+    let all = span.iter().map(|&i| inside(i)).fold(none, join);
+    let long = if depth.is_finite() { depth } else { all.1 - all.0 };
+    let mut left: HashSet<usize> = span.iter().copied().collect();
+    let mut main = HashSet::new();
+    for &seed in span {
+        if !left.remove(&seed) {
+            continue;
+        }
+        let (mut piece, mut reach, mut next) = (vec![seed], none, 0);
+        while let Some(&i) = piece.get(next) {
+            reach = join(reach, inside(i));
+            piece.extend(links[i].iter().copied().filter(|k| left.remove(k)));
+            next += 1;
+        }
+        if reach.1 - reach.0 >= 0.5 * long {
+            main.extend(piece);
+        }
+    }
+    main
 }
 
 /// The wall facets of `bore`, the hole number `hole`.
@@ -204,7 +238,8 @@ fn own_walls(facets: &[Triangle], links: &[Vec<usize>], bore: &ThreadBore, hole:
         ends.iter().position(|e| if e.out > 0.0 { lo >= e.z - WALL_BAND } else { hi <= e.z + WALL_BAND })
     };
     let span: Vec<usize> = (0..facets.len()).filter(|&i| walls[i].is_some() && past(&facets[i]).is_none()).collect();
-    let in_span: Vec<&Triangle> = span.iter().map(|&i| &facets[i]).collect();
+    let main = main_wall(facets, links, &span, top, depth);
+    let in_span: Vec<&Triangle> = main.iter().map(|&i| &facets[i]).collect();
     let lines: Vec<Vec<Line>> = ends.iter().map(|&e| lines(bore, e, depth, &in_span)).collect();
     // Whether what stands past the end `e` of a facet goes on from the wall. It is
     // never asked against the facet before it, so a cone in many rings cannot
@@ -220,7 +255,7 @@ fn own_walls(facets: &[Triangle], links: &[Vec<usize>], bore: &ThreadBore, hole:
         let Some(wall) = walls[i] else { continue };
         let mut grant = OwnWall::whole(hole, wall);
         for (e, end) in ends.iter().enumerate() {
-            if goes_on(e, &facets[i]) {
+            if main.contains(&i) && goes_on(e, &facets[i]) {
                 queue.push_back((i, e));
             } else if end.out > 0.0 {
                 grant.to = end.z + WALL_BAND;
@@ -244,8 +279,10 @@ fn own_walls(facets: &[Triangle], links: &[Vec<usize>], bore: &ThreadBore, hole:
 }
 
 /// The height at which the surface over the entry that `start` is a part of gets
-/// to the circle of the crests: the highest one, `None` when it does not.
-fn crest_height(facets: &[Triangle], links: &[Vec<usize>], bore: &ThreadBore, start: usize) -> Option<f64> {
+/// to the circle of the crests: the highest one, `None` when it does not. With
+/// `round` a surface that gets there on a level face is none: a slow cone that
+/// ends at the top of the part is no round.
+fn crest_height(facets: &[Triangle], links: &[Vec<usize>], bore: &ThreadBore, start: usize, round: bool) -> Option<f64> {
     let mut seen = HashSet::from([start]);
     let mut queue = VecDeque::from([start]);
     let mut height: Option<f64> = None;
@@ -253,6 +290,9 @@ fn crest_height(facets: &[Triangle], links: &[Vec<usize>], bore: &ThreadBore, st
         for [p, q] in sides(bore, &facets[i]) {
             let (dp, dq) = (p.1 - bore.major, q.1 - bore.major);
             if dp * dq <= 0.0 && dp != dq {
+                if round && (q.0 - p.0).abs() <= PLANE_TOL {
+                    return None;
+                }
                 let z = p.0 + dp / (dp - dq) * (q.0 - p.0);
                 height = Some(height.map_or(z, |h| h.max(z)));
             }
@@ -284,16 +324,27 @@ fn own_mouth(facets: &[Triangle], links: &[Vec<usize>], bore: &ThreadBore, own: 
     }
     // Whether the surface from its foot at `end` to the circle of the crests is a
     // mouth, and no cone in their way.
-    let opens = |i: usize, end: f64| {
+    let opens = |i: usize, end: f64, ring: bool| {
         let least = if end <= bore.top + WALL_BAND { ENTRY_NZ } else { MOUTH_NZ };
-        crest_height(facets, links, bore, i).is_some_and(|z| thread >= least * thread.hypot(z - end))
+        crest_height(facets, links, bore, i, ring).is_some_and(|z| thread >= least * thread.hypot(z - end))
     };
-    let mut asked: HashMap<i64, bool> = HashMap::new();
-    let mut open: Vec<(usize, f64)> = facets.iter().enumerate().filter_map(|(i, t)| Some((i, bore.mouth_reach(t)?))).collect();
+    let mut asked: HashMap<(i64, bool), bool> = HashMap::new();
+    // The first ring of a round in many rings stands so steep that it reads as a
+    // wall. One that leans out over the entry is asked with the mouth; an upright
+    // one, the wall of a wider hole, never is.
+    let walls: HashSet<usize> = own.iter().map(|(i, _)| *i).collect();
+    let first_ring = |i: usize, t: &Triangle| {
+        let n = (t.b - t.a).cross(t.c - t.a);
+        let leans = n.z > DRAFT * n.dot(n).sqrt() && heights(t).0 >= bore.top - WALL_BAND;
+        (leans && !walls.contains(&i)).then(|| bore.vertical_wall_reach(t)).flatten()
+    };
+    let mut open: Vec<(usize, f64, bool)> = facets.iter().enumerate()
+        .filter_map(|(i, t)| bore.mouth_reach(t).map(|r| (i, r, false)).or_else(|| first_ring(i, t).map(|r| (i, r, true))))
+        .collect();
     let mut found = Vec::new();
     loop {
         let before = open.len();
-        open.retain(|&(i, wall_r)| {
+        open.retain(|&(i, wall_r, ring)| {
             let t = &facets[i];
             let keys = corners(t).map(key);
             let end = keys.iter().flatten().filter_map(|k| ends.get(k)).copied().fold(f64::INFINITY, f64::min);
@@ -301,8 +352,8 @@ fn own_mouth(facets: &[Triangle], links: &[Vec<usize>], bore: &ThreadBore, own: 
                 return true;
             }
             let n = (t.b - t.a).cross(t.c - t.a);
-            let steep = n.z.abs() < MOUTH_NZ * n.dot(n).sqrt() && heights(t).1 > end + thread + PLANE_TOL;
-            if steep && !*asked.entry((end / PLANE_TOL).round() as i64).or_insert_with(|| opens(i, end)) {
+            let steep = ring || n.z.abs() < MOUTH_NZ * n.dot(n).sqrt() && heights(t).1 > end + thread + PLANE_TOL;
+            if steep && !*asked.entry(((end / PLANE_TOL).round() as i64, ring)).or_insert_with(|| opens(i, end, ring)) {
                 return true;
             }
             for k in keys.into_iter().flatten() {

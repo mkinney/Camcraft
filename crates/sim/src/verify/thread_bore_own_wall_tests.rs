@@ -209,16 +209,16 @@ fn a_drafted_lower_part_keeps_the_wall_in_the_span_and_under_the_exit() {
     }
 }
 
-/// A wall facet that begins in the span and leaves its line past the end is the
-/// bore's up to that end only.
+/// A cone of 1.3 degrees in one ring that begins in the span is the bore's up to
+/// the end of the span only.
 #[test]
-fn a_facet_that_leaves_the_line_past_an_end_is_granted_up_to_that_end() {
-    let up = body(&[(R + 0.09, 26.0), (R, 19.5), (R, 0.0)]);
+fn a_cone_facet_across_an_end_is_granted_up_to_that_end() {
+    let up = body(&[(R + 0.09, 23.5), (R, 19.5), (R, 0.0)]);
     for b in both_kinds(MOUTH, 8.0) {
         assert_eq!(turn(&up, &[b], 19.2, 0.5), Vec::new(), "in the span, {b:?}");
         assert!(!turn(&up, &[b], 19.2, 5.0).is_empty(), "over the entry, {b:?}");
     }
-    let down = body(&[(R, MOUTH), (R, 8.5), (R + 0.09, 2.0)]);
+    let down = body(&[(R, MOUTH), (R, 8.5), (R + 0.09, 4.5)]);
     let b = m3(MOUTH, Some(8.0), None);
     assert_eq!(turn(&down, &[b], 8.0, 0.5), Vec::new(), "in the span");
     assert!(!turn(&down, &[b], 6.0, 0.5).is_empty(), "under the exit");
@@ -246,7 +246,8 @@ fn a_wider_wall_after_a_cone_in_the_span_is_refused_in_each_number_of_rings() {
 /// first ring.
 #[test]
 fn a_round_at_the_mouth_is_the_mouth_in_each_number_of_rings() {
-    for (round, n) in [(1.0, 4), (1.5, 5), (1.5, 6), (2.0, 5), (2.0, 6)] {
+    // In 8 rings the first one leans 5.6 degrees only and reads as a wall.
+    for (round, n) in [(1.0, 4), (1.5, 5), (1.5, 6), (2.0, 5), (2.0, 6), (2.0, 8), (3.0, 8)] {
         let foot = MOUTH - round;
         let mut profile: Vec<(f64, f64)> = (0..=n).rev().map(|k| {
             let a = std::f64::consts::FRAC_PI_2 * k as f64 / n as f64;
