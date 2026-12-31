@@ -404,8 +404,8 @@ issues = [10218, 10225, 10231, 10232, 10235, 10236, 10237, 10238]
 
 [[area.milestone]]
 id = "cut-0-36-0-t40"
-name = "Train 36-40 (safety): Added after the plan (P1) [simulation, multi-axis, 2D]"
-issues = [10239, 10244, 10245, 10247, 10249]
+name = "Train 36-40 (safety): Added after the plan (P1) [simulation, multi-axis, 2D, G-code]"
+issues = [10239, 10244, 10245, 10247, 10249, 10259, 10260, 10261]
 
 [[area.milestone]]
 id = "cut-0-36-0-t41"
