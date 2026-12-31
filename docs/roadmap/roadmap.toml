@@ -412,6 +412,11 @@ id = "cut-0-36-0-t41"
 name = "Train 36-41 (safety): Added after the plan (P3, P4) [2D, simulation, multi-axis]"
 issues = [10201, 10229, 10234, 10241, 10250, 10251]
 
+[[area.milestone]]
+id = "cut-0-36-0-t42"
+name = "Train 36-42 (safety): Added after the plan (P1) [simulation]"
+issues = [10265, 10266, 10267]
+
 # ---------------------------------------------------------------- 3
 [[area]]
 id = "cut-0-37-0"
