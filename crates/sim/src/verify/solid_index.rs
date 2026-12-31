@@ -12,6 +12,7 @@ use super::corner_relief::{CornerReliefZone, mid_in_zone, tri_in_zone};
 use super::hole_wall::{WallGrant, wall_excuse};
 use super::swept::{Body, pen};
 use super::thread_bore::ThreadBore;
+use super::thread_opening::wall::OwnWall;
 use crate::geometry::{Point3, Triangle};
 
 /// Facets whose XY box spans more cells than this ride the always-asked
@@ -34,7 +35,7 @@ pub(super) struct SolidIndex<'a> {
     cand: Vec<u32>,
     thread_openings: HashMap<usize, Vec<usize>>,
     thread_mouths: HashMap<usize, Vec<usize>>,
-    thread_walls: HashMap<usize, Vec<(usize, f64)>>,
+    thread_walls: HashMap<usize, Vec<OwnWall>>,
 }
 
 impl<'a> SolidIndex<'a> {
@@ -222,8 +223,16 @@ impl<'a> SolidIndex<'a> {
                         let mouth = cut_opening && self.thread_mouths.get(&(f as usize)).is_some_and(|holes| {
                             holes.iter().any(|&i| bores.get(i).is_some_and(|b| b.holds_mouth(&self.facets[f as usize], p0, q0, radius, allow)))
                         });
-                        let wall_connected = self.thread_walls.get(&(f as usize)).is_some_and(|entries| {
-                            entries.iter().any(|&(i, wall_r)| bores.get(i).is_some_and(|b| b.valid() && b.holds(wall_r, p0, q0, radius, allow)))
+                        // A wall is the thread's between the heights of its grant
+                        // (#10167): what the cutter meets past them convicts.
+                        let wall_connected = upright && cut_opening && self.thread_walls.get(&(f as usize)).is_some_and(|own| {
+                            let facet = &self.facets[f as usize];
+                            own.iter().any(|w| {
+                                bores.get(w.hole).is_some_and(|b| b.valid() && b.holds(w.wall, p0, q0, radius, allow))
+                                    && w.past(facet).iter().all(|part| {
+                                        super::swept::pen(&Body::new(&fr.tri(part), d), a, tip, allow, grow, &mut pts) <= allow
+                                    })
+                            })
                         });
                         let wall_other = bores.iter().any(|b| {
                             b.valid()

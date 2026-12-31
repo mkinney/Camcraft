@@ -172,6 +172,96 @@ fn a_slow_cone_that_starts_at_an_end_of_the_span_grants_nothing_past_it() {
     }
 }
 
+/// Both reviews of `ab4b124e50`: straight below and drafted above, with the entry
+/// under the mouth. The split of the mesh does not decide.
+#[test]
+fn a_wall_of_two_lines_under_a_low_entry_is_the_bores_own() {
+    for wider in [0.012, 0.02, 0.05] {
+        for split in [6.0, 10.0, 14.0] {
+            for n in [1, 3] {
+                let mut profile = rings((R + wider, MOUTH), (R, split), n);
+                profile.push((R, 0.0));
+                let faces = body(&profile);
+                for top in [19.95, 19.85, 18.0, 16.0] {
+                    for b in both_kinds(top, 4.0) {
+                        clean(&faces, b, &format!("wider {wider}, split {split}, {n} rings, entry {top}"));
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Second review of `ab4b124e50`: the lower ring covers less than half of the
+/// span and goes on past the exit.
+#[test]
+fn a_drafted_lower_part_keeps_the_wall_in_the_span_and_under_the_exit() {
+    for (split, wider) in [(12.5, 0.02), (15.0, 0.02), (12.5, 0.05)] {
+        let faces = body(&[(R, MOUTH), (R, split), (R + wider, 0.0)]);
+        for exit in [3.0, 6.0] {
+            for b in [m3(MOUTH, Some(exit), None), m3(MOUTH, None, Some(exit))] {
+                for z in [exit, exit + 1.0, 8.0, 11.0] {
+                    assert_eq!(turn(&faces, &[b], z, 1.0), Vec::new(), "split {split}, wider {wider}, tip {z}, {b:?}");
+                }
+            }
+            assert_eq!(turn(&faces, &[m3(MOUTH, Some(exit), None)], exit - 0.5, 0.5), Vec::new(), "break-through, exit {exit}");
+        }
+    }
+}
+
+/// A wall facet that begins in the span and leaves its line past the end is the
+/// bore's up to that end only.
+#[test]
+fn a_facet_that_leaves_the_line_past_an_end_is_granted_up_to_that_end() {
+    let up = body(&[(R + 0.09, 26.0), (R, 19.5), (R, 0.0)]);
+    for b in both_kinds(MOUTH, 8.0) {
+        assert_eq!(turn(&up, &[b], 19.2, 0.5), Vec::new(), "in the span, {b:?}");
+        assert!(!turn(&up, &[b], 19.2, 5.0).is_empty(), "over the entry, {b:?}");
+    }
+    let down = body(&[(R, MOUTH), (R, 8.5), (R + 0.09, 2.0)]);
+    let b = m3(MOUTH, Some(8.0), None);
+    assert_eq!(turn(&down, &[b], 8.0, 0.5), Vec::new(), "in the span");
+    assert!(!turn(&down, &[b], 6.0, 0.5).is_empty(), "under the exit");
+}
+
+/// #10360: a cone in the span that ends at the entry or the exit, then a wider
+/// wall, gives one answer in each number of rings.
+#[test]
+fn a_wider_wall_after_a_cone_in_the_span_is_refused_in_each_number_of_rings() {
+    for n in [1, 2, 5, 10, 20] {
+        let mut up = vec![(R + 0.05, 26.0)];
+        up.extend(rings((R + 0.05, MOUTH), (R, 16.0), n));
+        up.push((R, 0.0));
+        let mut down = vec![(R, MOUTH)];
+        down.extend(rings((R, 12.0), (R + 0.05, 8.0), n));
+        down.push((R + 0.05, 0.0));
+        for b in both_kinds(MOUTH, 8.0) {
+            assert!(!turn(&body(&up), &[b], 19.5, 4.0).is_empty(), "over the entry, {n} rings, {b:?}");
+        }
+        assert!(!turn(&body(&down), &[m3(MOUTH, Some(8.0), None)], 5.0, 0.5).is_empty(), "under the exit, {n} rings");
+    }
+}
+
+/// Second review of `ab4b124e50`: a round at the mouth is one surface, not its
+/// first ring.
+#[test]
+fn a_round_at_the_mouth_is_the_mouth_in_each_number_of_rings() {
+    for (round, n) in [(1.0, 4), (1.5, 5), (1.5, 6), (2.0, 5), (2.0, 6)] {
+        let foot = MOUTH - round;
+        let mut profile: Vec<(f64, f64)> = (0..=n).rev().map(|k| {
+            let a = std::f64::consts::FRAC_PI_2 * k as f64 / n as f64;
+            (R + round * (1.0 - a.cos()), foot + round * a.sin())
+        }).collect();
+        profile.push((R, 0.0));
+        let faces = body(&profile);
+        for b in both_kinds(foot, 8.0) {
+            for z in [foot - 1.0, foot - 0.3, foot + 0.05] {
+                assert_eq!(turn(&faces, &[b], z, 0.5), Vec::new(), "round {round}, {n} rings, tip {z}, {b:?}");
+            }
+        }
+    }
+}
+
 /// #10247, the row with one floor: a blind record at the place of a through one
 /// excuses no wall under its floor.
 #[test]

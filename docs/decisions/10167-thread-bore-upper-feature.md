@@ -2,10 +2,11 @@
 
 - **What was decided:**
   - `thread_wall::wall_facets` finds the wall of each valid `ThreadBore`, through and blind, in the mesh.
+    - The grant follows the height of the cut (`OwnWall`). A facet that crosses an end of the span is the bore's up to that end, and `hits_lo` asks the part past the end by itself. So the rings of the mesh do not decide.
     - In the span of the thread (between its bottom and its entry) each wall facet on the band of the bore is its own, also with a draft.
-    - Past an end of the span a wall facet is its own only while it goes on from the wall in the span: over shared edges, and each corner within `CHORD_CREDIT` of the radius of that wall or of its line of draft. The line counts only when the whole wall in the span lies on it.
-    - A wall that starts at the entry or ends at the exit seeds nothing.
-  - A mouth face over the declared entry is the bore's when it touches a wall that the bore was granted. A steep face there (under 27 degrees from the axis, `MOUTH_NZ`) counts only when it is not higher than the thread is deep: an edge break, not a cone.
+    - Past an end of the span a wall is its own only while it goes on from the wall in the span: over shared edges, and each corner within `CHORD_CREDIT` of the line of the wall beside that end. That line is the longest straight stretch from the end inwards. It counts when it covers the span or leans 1 degree or less (`DRAFT`).
+    - A wall that starts at the entry or ends at the exit says nothing about the line.
+  - A mouth face over the declared entry is the bore's when it touches a wall that the bore was granted. A steep face there (under 27 degrees from the axis, `MOUTH_NZ`) counts when it is not higher than the thread is deep (an edge break), or when the whole surface from its foot to the circle of the crests is not steep. Where the foot is the declared entry, the limit of that surface is 11.5 degrees (`ENTRY_NZ`).
   - `SolidIndex::hits_lo` (`wall_other`) reads no vertical wall. Blind bores follow the same map as through bores, so a blind record beside a through one excuses no wall under its floor (#10247, the row with one floor).
   - `ThreadBore::wall_on` refuses a vertical wall over `top`, and `at_top` mirrors `at_exit`: the corners on the circle stay at or under `top + WALL_BAND`.
   - `thread_rims::note_thread_break_through_gouges` names the break-through only when the part of the cutter under `floor_z` hits a facet at or under it. It gathers the facets near a hole one time for each hole.
@@ -13,12 +14,16 @@
 - **Why:**
   - The first form of this change refused each wall facet with more than 0.01 mm between its corner radii as a seed. A hole with 0.015 mm of draft, drawn in one ring, then had no wall, and its thread was refused. In the span the metal is the thread's own, with a draft or without one.
   - `CHORD_CREDIT` (0.01 mm) is a chosen tolerance and no limit for a draft. It is the tolerance of the simulation verdict, and here it says how near a facet past the span stands to the line of the wall in the span.
-  - One line for the whole wall, and not one for each facet: a cone at the end of the hole that begins inside the span would carry its own line, and the grant, past the exit.
+  - One answer for a whole facet was wrong in two forms. With a share of the span as the limit, the split of the mesh decided, and holes with two lines (straight below, drafted above) were refused in their own span.
+  - One line for each end, and not one for the whole wall: a hole can have a different draft at its two ends. `DRAFT` keeps a cone that begins in the span and goes on past the exit out.
+  - The line replaces the radius of the facet before the end: with that radius, a cone in many thin rings granted the wider wall after it (#10360).
+  - The mouth is judged as one surface: a round in four rings begins with a steep ring, and a cone in one ring between the same circles is granted at the declared entry (#10288). A round of 3 mm stands at about 12 degrees there, so `ENTRY_NZ` is a little under it. Over a low entry `MOUTH_NZ` holds: a lead-in cone of 15 to 26 degrees is refused there, and the entry at the foot of the cone is the way out.
   - Each corner is compared with the wall in the span and not with the facet before it. A slow cone in many rings would creep away from one facet to the next.
   - The mouth face of a hole whose entry is declared too low stands over `top`, as the underside of a plate over a gap does. Only the contact with the granted wall tells the two apart.
   - `MOUTH_NZ` is a chosen limit. Of the cones that #10288 measured, the crests stand in the one of 20 degrees and leave the one of 30.
 - **Considered and dropped:**
   - Only the removal of the seed limit for a cone: a drafted hole with a low entry, or in rings past the end of the span, is then still refused.
+  - Each facet that overlaps the span as a whole seed: a lower feature then gets the grant under the exit.
   - A radius limit for each pair of neighbours: a finely divided slow cone drifts past it.
   - A choice of the break-through text by `entry_z` alone: a cut that goes under `floor_z` can still hit steel only over the entry.
 - **What stays open:** a cone in one ring over the entry or under the exit (#10288), and a blind record whose floor is under the exit of a through record at the same place (#10247).

@@ -99,6 +99,45 @@ fn an_edge_break_at_the_mouth_posts() {
     posts(&[(R + 0.09, MOUTH), (R, 19.84), (R, 0.0)], 19.84, "edge break 0.09 x 0.16");
 }
 
+/// The reviews of `ab4b124e50`: a wall of two lines, by the split of the mesh.
+#[test]
+fn a_hole_that_is_straight_below_and_drafted_above_posts_with_a_low_entry() {
+    for split in [6.0, 10.0, 14.0] {
+        for entry in [19.85, 18.0, 16.0] {
+            posts(&[(R + 0.02, MOUTH), (R, split), (R, 0.0)], entry, &format!("two lines, split {split}"));
+        }
+    }
+}
+
+/// The same, drafted below: through with its break-through, and blind.
+#[test]
+fn a_hole_that_is_drafted_below_posts_when_the_thread_ends_over_its_exit() {
+    for split in [12.5, 15.0] {
+        for through in [true, false] {
+            for flute in [0.5, 1.0] {
+                let gate = job(&[(R, MOUTH), (R, split), (R + 0.02, 0.0)], vec![hole(MOUTH, 6.0, through)], flute);
+                assert!(gate.is_empty(), "split {split}, through {through}, flute {flute}: {:?}", gate.first());
+            }
+        }
+    }
+}
+
+/// A round of 1.0 mm in 4 rings and of 1.5 mm in 5, with the record that
+/// `detect_holes` makes: the entry is the foot of the round.
+#[test]
+fn a_round_at_the_mouth_of_an_m3_hole_posts() {
+    for (round, n) in [(1.0, 4), (1.5, 5)] {
+        let foot = MOUTH - round;
+        let mut profile: Vec<(f64, f64)> = (0..=n).rev().map(|k| {
+            let a = std::f64::consts::FRAC_PI_2 * k as f64 / n as f64;
+            (R + round * (1.0 - a.cos()), foot + round * a.sin())
+        }).collect();
+        profile.push((R, 0.0));
+        let gate = job(&profile, vec![hole(foot, 0.0, true)], 0.5);
+        assert!(gate.is_empty(), "round {round}: {} findings, {:?}", gate.len(), gate.first());
+    }
+}
+
 /// #10247, the row with one floor for both records.
 #[test]
 fn a_blind_record_at_the_place_of_a_through_one_posts_no_cut_in_a_wider_lower_hole() {
