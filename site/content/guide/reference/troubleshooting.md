@@ -337,16 +337,15 @@ an operation before this one that cuts that stock away.
 
 ### `spindle nose not checked against the stock while the tool cuts: <reason> (<operations>)`
 
-**Means.** In these operations the top of the tool assembly goes lower than
-the top of the stock, or a tool that leans takes the spindle near the stock,
-and the check could not tell if the spindle nose is clear. The reason is one
-of these:
+**Means.** In these operations the nose goes near the stock and the check
+could not tell if it is clear. A tool that keeps one axis is read, and a hit
+is the refusal above. The reason this line appears is one of these:
 
 - the machine states no spindle body diameter and length, or no machine is
   mounted;
 - the machine states the spindle nose only, and the head above it goes under
   the top of the stock;
-- the tool leans, or the part turns;
+- the tool axis changes along the cut, or the part turns;
 - the machine is a mill-turn;
 - the stock after the operations before it, or from the setup before, cannot
   be read;

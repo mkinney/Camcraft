@@ -47,14 +47,15 @@ tilt cone before it is reported.
 
 The spindle nose stands on the top of the tool assembly. **Verify** and the
 post read it against the stock that stands after the operations before it, on
-each move of an operation with an upright tool, where the machine file states
-the diameter and the length of the spindle body. A short tool in a deep channel
-that is narrower than the nose is refused: "the spindle nose goes ... mm into
-the stock that still stands". The copies of a pattern folder are read too, each
-at its own place. This read is not made for an operation whose tool
-leans or whose part turns. If the nose of such an operation goes near the stock,
-the report says "spindle nose not checked against the stock while the tool
-cuts". That line is not a pass.
+each move of an operation with an upright tool, and on each move of an
+operation whose tool keeps one axis (a 3+2 index), where the machine file
+states the diameter and the length of the spindle body. A short tool in a deep
+channel that is narrower than the nose is refused: "the spindle nose goes ...
+mm into the stock that still stands". The copies of a pattern folder are read
+too, each at its own place. Where the axis changes along the cut, or the part
+turns, this read is not made. If the nose of such an operation goes near the
+stock, the report says "spindle nose not checked against the stock while the
+tool cuts". That line is not a pass.
 
 A Rotary Flow on a turning A axis no longer gets a false "spindle housing
 strikes a fixture" refusal when the radial pose crosses the equator of the

@@ -36,9 +36,14 @@
   a tool that leans or a part that turns, a mill-turn, a stock ahead that cannot be read, a
   copy of a pattern folder that is not read, a gap that the cells cannot prove. The line is there only when the top of the assembly goes under
   the top of the stock. It holds no post.
-- **A leaning tool is named only.** Each move is read from its start to its end, with the
-  axis as it changes on the way and arcs as chords: is the box round the nose in the box round
-  the stock at any place of it (`verify::Nose::leans_into`)? Two ends past the block prove nothing.
+- **A tool that keeps one axis is read** (#10225). The path, the stock and the end-mill cuts
+  ahead are turned into the frame whose +Z is that axis, and the upright read judges them there.
+  A hit holds the post with the same text. Where the axis changes, the part turns, a cut ahead
+  does not share the axis, or the solid cannot be read, the job is named as before.
+- **A leaning tool is named where that read does not apply.** Each move is read from its start
+  to its end, with the axis as it changes on the way and arcs as chords: is the box round the
+  nose in the box round the stock at any place of it (`verify::Nose::leans_into`)? Two ends past
+  the block prove nothing.
 - **A leaning tool with a body of no stated width** (no stated nose, or a wider head over a
   stated one) is named as long as some width can reach the stock: when a corner of the stock is
   past the plane of the face of that body (`verify::Nose::any_width_leans_into`). The middle of the face
@@ -53,8 +58,8 @@
 the two walls, and the job posted with no finding.
 
 **Second places.** A closed pocket and a drilled hole go through the same read and are held.
-A 3+2 cut and a continuous 4 or 5 axis cut do not: the height field has one direction, and a
-nose that leans in it needs the solid of the stock after the cuts. They are named, not read.
+A 3+2 cut whose tool keeps one axis is read in that frame (#10225). A continuous 4 or 5 axis
+cut, where the axis changes, is still named: the height field has one direction.
 
 **Considered and dropped**
 
