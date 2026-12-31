@@ -267,6 +267,58 @@ fn a_soft_jaw_in_the_screw_housing_keeps_the_hold() {
     }
 }
 
+/// The vise of [`too_deep`] with the soft jaw `what` at `at`, and a block that is 10 mm in the other
+/// jaw by its sizes. Its real shape is from `lo` to `hi`, as seen from the middle of the vise.
+fn shape_at_a_soft_jaw(what: &Accessory, at: Location, lo: [f64; 3], hi: [f64; 3]) -> (Job, String, String) {
+    let mut j = one_vise_open(84.0);
+    let jaw = j.insert(what, at);
+    let name = j.block([20.0, 20.0, 20.0], spot(83.5, -42.0, 0.0, 0.0));
+    j.held(&name, 10.0, "a jaw", "by its sizes");
+    let own = |[x, y, z]: [f64; 3]| [x + 45.0, y + 42.0, z];
+    j.import_over(&name, solid(own(lo), own(hi)));
+    (j, name, jaw)
+}
+
+/// The soft jaw is drawn `short` of the jaw of the vise, and the real shape fills the room between
+/// the two. It only touches the drawn one, but on the machine the soft jaw stands against the jaw
+/// and the block is `short` deep in it. Only the rule for known sizes, asked one more time with the
+/// box (`by_the_old_rule`), holds it. Before the face of the soft jaw the block is free.
+#[test]
+fn an_imported_block_behind_a_soft_jaw_that_is_drawn_short_does_not_post() {
+    for short in [0.5, 3.0, 10.0, 15.0] {
+        let (face, back) = (22.0 - short, 42.0 - short);
+        for (y0, y1, held) in [(back, 42.0, true), (face - 10.0, face, false)] {
+            let case = format!("{short} short, the shape from Y{y0} to Y{y1}");
+            let (mut j, name, jaw) = shape_at_a_soft_jaw(&soft(125.0), spot(128.5, face, 0.0, 0.0), [20.0, y0, 0.0], [40.0, y1, 20.0]);
+            if held {
+                j.still_held(&[&format!("the block '{name}' stands "), &format!(" mm in the soft jaw '{jaw}'")], &case);
+            } else {
+                j.silent(&case);
+                j.posts(AWAY, &case);
+            }
+        }
+    }
+}
+
+/// A soft jaw 10 degrees out of square. At X10 its face is at Y18.8, and the box round it in the
+/// frame of the vise begins at Y11.8. The rule for known sizes reads that box, so it holds a shape
+/// that ends at Y18, clear of the real face. Such a job stays held and does not post with a warning
+/// in place of the hold. To Y21 the shape is in the steel, and to Y11 it is clear of the box too.
+#[test]
+fn an_imported_block_in_the_box_round_a_turned_soft_jaw_does_not_post() {
+    for (y1, deep) in [(21.0, Some("2.203")), (18.0, Some("6.209")), (11.0, None)] {
+        let case = format!("the shape to Y{y1}");
+        let (mut j, name, jaw) = shape_at_a_soft_jaw(&soft(60.0), spot(128.5, 17.0, 0.0, 10.0), [10.0, 5.0, 0.0], [25.0, y1, 20.0]);
+        match deep {
+            Some(deep) => j.still_held(&[&format!("the block '{name}' stands {deep} mm in the soft jaw '{jaw}'")], &case),
+            None => {
+                j.silent(&case);
+                j.posts(AWAY, &case);
+            }
+        }
+    }
+}
+
 /// A far point that can be read makes a box over all, so the plain fixture is not clear.
 #[test]
 fn a_box_over_all_keeps_the_hold() {
