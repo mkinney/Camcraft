@@ -266,7 +266,7 @@ pub struct VerifyContext<'a> {
     /// verdict as it was.
     pub level_stepdown: Option<f64>,
     /// The real stock where the prism footprint `stock` misses it (#5681,
-    /// law (d4)): a thin flange or skirt between two footprint slices.
+    /// law (d4); #10299, law (g)): a thin flange or skirt between two footprint slices.
     /// `None` - every prism stock and every kind that names none - keeps
     /// the law silent and every stored verdict byte-identical.
     pub thin_stock: Option<super::thin_stock::ThinStock<'a>>,

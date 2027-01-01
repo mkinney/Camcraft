@@ -377,6 +377,7 @@ mod warning_kind;
 pub use warning_kind::kind_and_move;
 // #1444: the undercut cutters' Z-move and neck law.
 mod undercut;
+mod top_in_disc; // #10299: the metal under its head that the slices of the stock miss
 // #3679: the feed plunge depth law (d3).
 mod plunge_depth;
 // #5681: law (d4), descents into thin stock the prism footprint misses.

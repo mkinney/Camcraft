@@ -32,6 +32,7 @@
 use super::laws::dist2_seg;
 use super::probe::Cutter;
 use super::rest::Rest;
+use super::top_in_disc::top_in_disc;
 use super::types::{VerifyContext, Warning};
 
 use crate::cl::{Move, Toolpath};
@@ -131,11 +132,21 @@ fn disc_meets(region: &Region, c: Point2, r: f64) -> bool {
 }
 
 /// Law (g) against the stock prism: a disc that reaches the stock's
-/// footprint has the stock top over it.
+/// footprint has the stock top over it. Beside the footprint, a disc that
+/// reaches the thin stock that the slices of a model stock miss (#10299,
+/// [`super::thin_stock::ThinStock::missed`]) has the highest metal there
+/// over it: the metal itself is read, so a head over a low flange is in air.
 pub(super) fn undercut_law(path: &Toolpath, cx: &VerifyContext, rest: &Rest, cutter: &Cutter, warns: &mut Vec<Warning>) {
     let stock = rest.cx().stock.unwrap_or(rest.cx().region);
+    let thin = cx.thin_stock.and_then(|t| t.missed.map(|zone| (zone, t.facets)));
     let top = |c: Point2, r: f64| {
-        if disc_meets(stock, c, r) { cx.stock_top_z } else { f64::NEG_INFINITY }
+        if disc_meets(stock, c, r) {
+            return cx.stock_top_z;
+        }
+        match thin {
+            Some((zone, facets)) if disc_meets(zone, c, r) => top_in_disc(facets, c, r),
+            _ => f64::NEG_INFINITY,
+        }
     };
     for w in convictions(path, cutter, cx.z_tol, cx.gouge_tol, &top) {
         if !warns.contains(&w) {

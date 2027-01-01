@@ -4875,9 +4875,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     let cone_holes = if depth_law == DepthLaw::Contain { super::material_source::cone_holes_of(&params) } else { Vec::new() };
     // #5681 / #5821: the thin stock (a flange, a skirt) the 3D Pocket's
     // and the 2D area kinds' sliced stock footprint misses, read by the
-    // post gate's law (d4).
+    // post gate's law (d4). #10299: a Slot Undercut's too, read by law (g).
     let thin_missed = match (&params, stock_region.as_ref()) {
-        (OpParams::Pocket3D { .. } | OpParams::Pocket { .. } | OpParams::Offset2D { .. } | OpParams::Adaptive2D { .. }, Some(fp)) => {
+        (OpParams::Pocket3D { .. } | OpParams::Pocket { .. } | OpParams::Offset2D { .. } | OpParams::Adaptive2D { .. } | OpParams::SlotUndercut(_), Some(fp)) => {
             super::air_stock::missed(super::air_stock::silhouette(judged_stock, Some(fp)).as_ref(), Some(fp))
         }
         _ => None,

@@ -173,6 +173,9 @@ mod leaning_floor_10002;
 // #10218: a Slot Undercut with Retract under the stock top goes down into uncut stock.
 #[path = "drill_prior/slot_undercut_retract_10218.rs"]
 mod slot_undercut_retract_10218;
+// #10299: a Slot Undercut goes down through a flange that the slices of the stock miss.
+#[path = "drill_prior/slot_undercut_flange_10299.rs"]
+mod slot_undercut_flange_10299;
 mod thread_support;
 
 use flecs_ecs::prelude::World;
