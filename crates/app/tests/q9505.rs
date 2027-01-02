@@ -1061,6 +1061,29 @@ fn run(job: &Job) -> Result<(f64, String), String> {
     Ok((ms, said))
 }
 
+/// One line of JSON: each facet of the stock in the world, and the box of each vise and soft jaw
+/// with its place. The figures of a vise are its jaws (across), its reach and its jaw width.
+fn mesh_line(seed: u64, job: &Job) -> String {
+    let p = |q: Point3| format!("[{:?},{:?},{:?}]", q.x, q.y, q.z);
+    let place = |l: &Location| format!("\"at\":{},\"rot\":[{:?},{:?},{:?},{:?}]", p(l.pos), l.rot[0], l.rot[1], l.rot[2], l.rot[3]);
+    let facets: Vec<String> = job.stock.iter().map(|t| format!("[{},{},{}]", p(t.a), p(t.b), p(t.c))).collect();
+    let steel: Vec<String> = job
+        .puts
+        .iter()
+        .filter_map(|s| match s {
+            Put::Vise(v, l) => {
+                let (lo, hi) = vise_grip::jaws(v);
+                Some(format!("{{\"is\":\"vise\",\"jaws\":[{lo:?},{hi:?}],\"reach\":{:?},\"width\":{:?},{}}}", vise_grip::jaw_reach(v), v.jaw_width, place(l)))
+            }
+            Put::Acc(Accessory::SoftJaw { width, height, thickness, spec }, l) => {
+                Some(format!("{{\"is\":\"soft\",\"width\":{width:?},\"height\":{height:?},\"thick\":{thickness:?},\"nest\":{},{}}}", spec.nest.is_some(), place(l)))
+            }
+            _ => None,
+        })
+        .collect();
+    format!("{{\"seed\":{seed},\"kind\":\"{}\",\"from\":\"{:?}\",\"steel\":[{}],\"facets\":[{}]}}", job.kind, job.from, steel.join(","), facets.join(","))
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).filter(|a| !a.starts_with("--")).collect();
     let num = |k: usize, or: u64| args.get(k).and_then(|a| a.parse().ok()).unwrap_or(or);
@@ -1069,6 +1092,15 @@ fn main() {
         for seed in from..to {
             if let Some(j) = a_job(seed) {
                 println!("{}", j.geo);
+            }
+        }
+        return;
+    }
+    if what == "mesh" {
+        // The facets of the stock and the steel, for a reckoning that runs nothing of the check.
+        for seed in from..to {
+            if let Some(j) = a_job(seed) {
+                println!("{}", mesh_line(seed, &j));
             }
         }
         return;
