@@ -227,6 +227,11 @@ name = "tilt_basis_compat"
 name = "turning"
 
 [[test]]
+name = "q9505"
+path = "tests/q9505.rs"
+harness = false
+
+[[test]]
 name = "world_init_race"
 
 [[test]]
